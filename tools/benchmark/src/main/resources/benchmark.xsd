@@ -1514,6 +1514,8 @@
           <xs:element minOccurs="0" name="acceptor" type="tns:localSearchAcceptorConfig"/>
                     
           <xs:element minOccurs="0" name="forager" type="tns:localSearchForagerConfig"/>
+                    
+          <xs:element minOccurs="0" name="moveThreadCount" type="xs:string"/>
                   
         </xs:sequence>
               

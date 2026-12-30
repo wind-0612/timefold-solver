@@ -32,6 +32,7 @@ import ai.timefold.solver.core.impl.heuristic.selector.move.MoveSelector;
 import ai.timefold.solver.core.impl.heuristic.selector.move.MoveSelectorFactory;
 import ai.timefold.solver.core.impl.heuristic.selector.move.composite.UnionMoveSelectorFactory;
 import ai.timefold.solver.core.impl.localsearch.decider.LocalSearchDecider;
+import ai.timefold.solver.core.impl.localsearch.decider.MultiThreadedLocalSearchDecider;
 import ai.timefold.solver.core.impl.localsearch.decider.acceptor.Acceptor;
 import ai.timefold.solver.core.impl.localsearch.decider.acceptor.AcceptorFactory;
 import ai.timefold.solver.core.impl.localsearch.decider.forager.LocalSearchForager;
@@ -50,6 +51,8 @@ import ai.timefold.solver.core.impl.phase.AbstractPhaseFactory;
 import ai.timefold.solver.core.impl.solver.recaller.BestSolutionRecaller;
 import ai.timefold.solver.core.impl.solver.termination.PhaseTermination;
 import ai.timefold.solver.core.impl.solver.termination.SolverTermination;
+import ai.timefold.solver.core.impl.solver.thread.ChildThreadType;
+import ai.timefold.solver.core.impl.solver.thread.MoveThreadCountResolver;
 import ai.timefold.solver.core.preview.api.neighborhood.NeighborhoodProvider;
 import ai.timefold.solver.core.preview.api.neighborhood.selection.FixedWeightMoveSelectionStrategy;
 import ai.timefold.solver.core.preview.api.neighborhood.selection.MoveSelectionStrategy;
@@ -187,14 +190,73 @@ public class DefaultLocalSearchPhaseFactory<Solution_> extends AbstractPhaseFact
                     Maybe configure the <forager> with an <acceptedCountLimit>.""".formatted(moveRepository,
                     moveRepository.isNeverEnding(), forager));
         }
-        var moveThreadCount = configPolicy.getMoveThreadCount();
-        var decider = moveThreadCount == null
+        var moveThreadCount = resolveMoveThreadCount(configPolicy);
+        var decider = moveThreadCount <= 1
                 ? new LocalSearchDecider<>(configPolicy.getLogIndentation(), termination, moveRepository, acceptor, forager)
-                : TimefoldSolverEnterpriseService.loadOrFail(TimefoldSolverEnterpriseService.Feature.MULTITHREADED_SOLVING)
-                        .buildLocalSearch(moveThreadCount, termination, moveRepository, acceptor, forager,
-                                configPolicy.getEnvironmentMode(), configPolicy);
+                : buildMultiThreadedDecider(termination, moveRepository, acceptor, forager, configPolicy, moveThreadCount);
         decider.enableAssertions(configPolicy.getEnvironmentMode());
         return decider;
+    }
+
+    private int resolveMoveThreadCount(HeuristicConfigPolicy<Solution_> configPolicy) {
+        // The phase-level moveThreadCount configuration takes precedence over the solver-level one.
+        var phaseConfiguredThreadCount = phaseConfig.getMoveThreadCount();
+        if (phaseConfiguredThreadCount != null) {
+            return MoveThreadCountResolver.resolveThreadCount(phaseConfiguredThreadCount);
+        }
+        var solverConfiguredThreadCount = configPolicy.getMoveThreadCount();
+        return solverConfiguredThreadCount == null ? 1 : solverConfiguredThreadCount;
+    }
+
+    private LocalSearchDecider<Solution_> buildMultiThreadedDecider(PhaseTermination<Solution_> termination,
+            MoveRepository<Solution_> moveRepository, Acceptor<Solution_> acceptor, LocalSearchForager<Solution_> forager,
+            HeuristicConfigPolicy<Solution_> configPolicy, int moveThreadCount) {
+        var enterpriseDecider = tryBuildEnterpriseMultiThreadedDecider(termination, moveRepository, acceptor, forager,
+                configPolicy, moveThreadCount);
+        if (enterpriseDecider != null) {
+            return enterpriseDecider;
+        }
+        Integer moveThreadBufferSize = configPolicy.getMoveThreadBufferSize();
+        if (moveThreadBufferSize == null) {
+            // TODO Verify this is a good default by more meticulous benchmarking on multiple machines and JDK's
+            // If it's too low, move threads will need to wait on the buffer, which hurts performance
+            // If it's too high, more moves are selected that aren't foraged
+            moveThreadBufferSize = 10;
+        }
+        var threadFactory = configPolicy.buildThreadFactory(ChildThreadType.MOVE_THREAD);
+        int selectedMoveBufferSize = moveThreadCount * moveThreadBufferSize;
+        var multiThreadedDecider = new MultiThreadedLocalSearchDecider<>(
+                configPolicy.getLogIndentation(), termination, moveRepository, acceptor, forager,
+                threadFactory, moveThreadCount, selectedMoveBufferSize);
+        var environmentMode = configPolicy.getEnvironmentMode();
+        if (environmentMode.isFullyAsserted()) {
+            multiThreadedDecider.setAssertStepScoreFromScratch(true);
+        }
+        if (environmentMode.isIntrusivelyAsserted()) {
+            multiThreadedDecider.setAssertExpectedStepScore(true);
+            multiThreadedDecider.setAssertShadowVariablesAreNotStaleAfterStep(true);
+        }
+        return multiThreadedDecider;
+    }
+
+    private LocalSearchDecider<Solution_> tryBuildEnterpriseMultiThreadedDecider(PhaseTermination<Solution_> termination,
+            MoveRepository<Solution_> moveRepository, Acceptor<Solution_> acceptor, LocalSearchForager<Solution_> forager,
+            HeuristicConfigPolicy<Solution_> configPolicy, int moveThreadCount) {
+        try {
+            // Prefer the Enterprise Edition implementation if it is on the classpath.
+            return TimefoldSolverEnterpriseService.load()
+                    .buildLocalSearch(moveThreadCount, termination, moveRepository, acceptor, forager,
+                            configPolicy.getEnvironmentMode(), configPolicy);
+        } catch (TimefoldSolverEnterpriseService.EnterpriseLicenseException
+                | TimefoldSolverEnterpriseService.EnterpriseProductException cause) {
+            throw new IllegalStateException("""
+                    No valid Timefold License was found.
+                    Please contact Timefold to obtain a valid license,
+                    or if you believe that this message was given in error.""", cause);
+        } catch (Exception cause) {
+            // No enterprise edition on the classpath: use the community edition implementation instead.
+            return null;
+        }
     }
 
     protected Acceptor<Solution_> buildAcceptor(HeuristicConfigPolicy<Solution_> configPolicy, boolean neighborhoodsEnabled) {

@@ -37,7 +37,8 @@ import org.jspecify.annotations.Nullable;
         "moveSelectorConfig",
         "neighborhoodsConfig",
         "acceptorConfig",
-        "foragerConfig"
+        "foragerConfig",
+        "moveThreadCount"
 })
 public final class LocalSearchPhaseConfig extends PhaseConfig<LocalSearchPhaseConfig> {
 
@@ -79,6 +80,8 @@ public final class LocalSearchPhaseConfig extends PhaseConfig<LocalSearchPhaseCo
     private LocalSearchAcceptorConfig acceptorConfig = null;
     @XmlElement(name = "forager")
     private LocalSearchForagerConfig foragerConfig = null;
+    @XmlElement(name = "moveThreadCount")
+    private String moveThreadCount = null;
 
     // ************************************************************************
     // Constructors and simple getters/setters
@@ -127,6 +130,21 @@ public final class LocalSearchPhaseConfig extends PhaseConfig<LocalSearchPhaseCo
         this.foragerConfig = foragerConfig;
     }
 
+    /**
+     * Enable multi-threaded move evaluation for this local search phase, as an alternative to
+     * {@link ai.timefold.solver.core.config.solver.SolverConfig#setMoveThreadCount(String)}.
+     * Accepted values: {@code "NONE"} (default, single-threaded), {@code "AUTO"} or a positive integer.
+     *
+     * @return null when not configured, which means single-threaded solving
+     */
+    public @Nullable String getMoveThreadCount() {
+        return moveThreadCount;
+    }
+
+    public void setMoveThreadCount(@Nullable String moveThreadCount) {
+        this.moveThreadCount = moveThreadCount;
+    }
+
     // ************************************************************************
     // With methods
     // ************************************************************************
@@ -160,6 +178,11 @@ public final class LocalSearchPhaseConfig extends PhaseConfig<LocalSearchPhaseCo
         return this;
     }
 
+    public @NonNull LocalSearchPhaseConfig withMoveThreadCount(@NonNull String moveThreadCount) {
+        this.moveThreadCount = moveThreadCount;
+        return this;
+    }
+
     @Override
     public @NonNull LocalSearchPhaseConfig inherit(@NonNull LocalSearchPhaseConfig inheritedConfig) {
         super.inherit(inheritedConfig);
@@ -170,6 +193,8 @@ public final class LocalSearchPhaseConfig extends PhaseConfig<LocalSearchPhaseCo
         neighborhoodsConfig = ConfigUtils.inheritConfig(neighborhoodsConfig, inheritedConfig.getNeighborhoodsConfig());
         acceptorConfig = ConfigUtils.inheritConfig(acceptorConfig, inheritedConfig.getAcceptorConfig());
         foragerConfig = ConfigUtils.inheritConfig(foragerConfig, inheritedConfig.getForagerConfig());
+        moveThreadCount = ConfigUtils.inheritOverwritableProperty(moveThreadCount,
+                inheritedConfig.getMoveThreadCount());
         return this;
     }
 
