@@ -35,7 +35,8 @@ import org.jspecify.annotations.Nullable;
         "valueSorterManner",
         "entityPlacerConfig",
         "moveSelectorConfigList",
-        "foragerConfig"
+        "foragerConfig",
+        "moveThreadCount"
 })
 public final class ConstructionHeuristicPhaseConfig extends PhaseConfig<ConstructionHeuristicPhaseConfig> {
 
@@ -72,6 +73,9 @@ public final class ConstructionHeuristicPhaseConfig extends PhaseConfig<Construc
 
     @XmlElement(name = "forager")
     private ConstructionHeuristicForagerConfig foragerConfig = null;
+
+    @XmlElement(name = "moveThreadCount")
+    private String moveThreadCount = null;
 
     // ************************************************************************
     // Constructors and simple getters/setters
@@ -125,6 +129,20 @@ public final class ConstructionHeuristicPhaseConfig extends PhaseConfig<Construc
         this.foragerConfig = foragerConfig;
     }
 
+    /**
+     * The number of threads used to evaluate moves in parallel during this construction heuristic phase.
+     * Accepts {@code "NONE"}, {@code "AUTO"} or a positive integer string.
+     *
+     * @return null when not configured, which means single-threaded solving
+     */
+    public @Nullable String getMoveThreadCount() {
+        return moveThreadCount;
+    }
+
+    public void setMoveThreadCount(@Nullable String moveThreadCount) {
+        this.moveThreadCount = moveThreadCount;
+    }
+
     // ************************************************************************
     // With methods
     // ************************************************************************
@@ -162,6 +180,11 @@ public final class ConstructionHeuristicPhaseConfig extends PhaseConfig<Construc
         return this;
     }
 
+    public @NonNull ConstructionHeuristicPhaseConfig withMoveThreadCount(@NonNull String moveThreadCount) {
+        this.moveThreadCount = moveThreadCount;
+        return this;
+    }
+
     @Override
     public @NonNull ConstructionHeuristicPhaseConfig inherit(@NonNull ConstructionHeuristicPhaseConfig inheritedConfig) {
         super.inherit(inheritedConfig);
@@ -176,6 +199,8 @@ public final class ConstructionHeuristicPhaseConfig extends PhaseConfig<Construc
         moveSelectorConfigList = ConfigUtils.inheritMergeableListConfig(
                 moveSelectorConfigList, inheritedConfig.getMoveSelectorConfigList());
         foragerConfig = ConfigUtils.inheritConfig(foragerConfig, inheritedConfig.getForagerConfig());
+        moveThreadCount = ConfigUtils.inheritOverwritableProperty(moveThreadCount,
+                inheritedConfig.getMoveThreadCount());
         return this;
     }
 

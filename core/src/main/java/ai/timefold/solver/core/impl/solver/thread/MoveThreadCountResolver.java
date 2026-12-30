@@ -22,7 +22,8 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Resolves the phase-level {@code moveThreadCount} configuration string
- * (as configured on {@link ai.timefold.solver.core.config.localsearch.LocalSearchPhaseConfig})
+ * (as configured on {@link ai.timefold.solver.core.config.localsearch.LocalSearchPhaseConfig}
+ * or {@link ai.timefold.solver.core.config.constructionheuristic.ConstructionHeuristicPhaseConfig})
  * into a concrete number of move evaluation threads.
  * <p>
  * Mirrors the historical OptaPlanner behavior of the solver-level {@code moveThreadCount} resolution:

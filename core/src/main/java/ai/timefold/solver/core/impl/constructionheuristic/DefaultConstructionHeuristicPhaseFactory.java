@@ -21,6 +21,7 @@ import ai.timefold.solver.core.config.util.ConfigUtils;
 import ai.timefold.solver.core.enterprise.TimefoldSolverEnterpriseService;
 import ai.timefold.solver.core.impl.constructionheuristic.DefaultConstructionHeuristicPhase.DefaultConstructionHeuristicPhaseBuilder;
 import ai.timefold.solver.core.impl.constructionheuristic.decider.ConstructionHeuristicDecider;
+import ai.timefold.solver.core.impl.constructionheuristic.decider.MultiThreadedConstructionHeuristicDecider;
 import ai.timefold.solver.core.impl.constructionheuristic.decider.forager.ConstructionHeuristicForager;
 import ai.timefold.solver.core.impl.constructionheuristic.decider.forager.ConstructionHeuristicForagerFactory;
 import ai.timefold.solver.core.impl.constructionheuristic.placer.EntityPlacer;
@@ -35,6 +36,8 @@ import ai.timefold.solver.core.impl.phase.AbstractPhaseFactory;
 import ai.timefold.solver.core.impl.solver.recaller.BestSolutionRecaller;
 import ai.timefold.solver.core.impl.solver.termination.PhaseTermination;
 import ai.timefold.solver.core.impl.solver.termination.SolverTermination;
+import ai.timefold.solver.core.impl.solver.thread.ChildThreadType;
+import ai.timefold.solver.core.impl.solver.thread.MoveThreadCountResolver;
 
 public class DefaultConstructionHeuristicPhaseFactory<Solution_>
         extends AbstractPhaseFactory<Solution_, ConstructionHeuristicPhaseConfig> {
@@ -162,13 +165,71 @@ public class DefaultConstructionHeuristicPhaseFactory<Solution_>
     protected ConstructionHeuristicDecider<Solution_> buildDecider(HeuristicConfigPolicy<Solution_> configPolicy,
             PhaseTermination<Solution_> termination) {
         var forager = buildForager(configPolicy);
-        var moveThreadCount = configPolicy.getMoveThreadCount();
-        var decider = (moveThreadCount == null)
+        var moveThreadCount = resolveMoveThreadCount(configPolicy);
+        var decider = moveThreadCount <= 1
                 ? new ConstructionHeuristicDecider<>(configPolicy.getLogIndentation(), termination, forager)
-                : TimefoldSolverEnterpriseService.loadOrFail(TimefoldSolverEnterpriseService.Feature.MULTITHREADED_SOLVING)
-                        .buildConstructionHeuristic(termination, forager, configPolicy);
+                : buildMultiThreadedDecider(termination, forager, configPolicy, moveThreadCount);
         decider.enableAssertions(configPolicy.getEnvironmentMode());
         return decider;
+    }
+
+    private int resolveMoveThreadCount(HeuristicConfigPolicy<Solution_> configPolicy) {
+        // The phase-level moveThreadCount configuration takes precedence over the solver-level one.
+        var phaseConfiguredThreadCount = phaseConfig.getMoveThreadCount();
+        if (phaseConfiguredThreadCount != null) {
+            return MoveThreadCountResolver.resolveThreadCount(phaseConfiguredThreadCount);
+        }
+        var solverConfiguredThreadCount = configPolicy.getMoveThreadCount();
+        return solverConfiguredThreadCount == null ? 1 : solverConfiguredThreadCount;
+    }
+
+    private ConstructionHeuristicDecider<Solution_> buildMultiThreadedDecider(PhaseTermination<Solution_> termination,
+            ConstructionHeuristicForager<Solution_> forager, HeuristicConfigPolicy<Solution_> configPolicy,
+            int moveThreadCount) {
+        var enterpriseDecider = tryBuildEnterpriseMultiThreadedDecider(termination, forager, configPolicy);
+        if (enterpriseDecider != null) {
+            return enterpriseDecider;
+        }
+        Integer moveThreadBufferSize = configPolicy.getMoveThreadBufferSize();
+        if (moveThreadBufferSize == null) {
+            // TODO Verify this is a good default by more meticulous benchmarking on multiple machines and JDK's
+            // If it's too low, move threads will need to wait on the buffer, which hurts performance
+            // If it's too high, more moves are selected that aren't foraged
+            moveThreadBufferSize = 10;
+        }
+        var threadFactory = configPolicy.buildThreadFactory(ChildThreadType.MOVE_THREAD);
+        int selectedMoveBufferSize = moveThreadCount * moveThreadBufferSize;
+        var multiThreadedDecider = new MultiThreadedConstructionHeuristicDecider<>(
+                configPolicy.getLogIndentation(), termination, forager,
+                threadFactory, moveThreadCount, selectedMoveBufferSize);
+        var environmentMode = configPolicy.getEnvironmentMode();
+        if (environmentMode.isFullyAsserted()) {
+            multiThreadedDecider.setAssertStepScoreFromScratch(true);
+        }
+        if (environmentMode.isIntrusivelyAsserted()) {
+            multiThreadedDecider.setAssertExpectedStepScore(true);
+            multiThreadedDecider.setAssertShadowVariablesAreNotStaleAfterStep(true);
+        }
+        return multiThreadedDecider;
+    }
+
+    private ConstructionHeuristicDecider<Solution_> tryBuildEnterpriseMultiThreadedDecider(
+            PhaseTermination<Solution_> termination, ConstructionHeuristicForager<Solution_> forager,
+            HeuristicConfigPolicy<Solution_> configPolicy) {
+        try {
+            // Prefer the Enterprise Edition implementation if it is on the classpath.
+            return TimefoldSolverEnterpriseService.load()
+                    .buildConstructionHeuristic(termination, forager, configPolicy);
+        } catch (TimefoldSolverEnterpriseService.EnterpriseLicenseException
+                | TimefoldSolverEnterpriseService.EnterpriseProductException cause) {
+            throw new IllegalStateException("""
+                    No valid Timefold License was found.
+                    Please contact Timefold to obtain a valid license,
+                    or if you believe that this message was given in error.""", cause);
+        } catch (Exception cause) {
+            // No enterprise edition on the classpath: use the community edition implementation instead.
+            return null;
+        }
     }
 
     protected ConstructionHeuristicForager<Solution_> buildForager(HeuristicConfigPolicy<Solution_> configPolicy) {

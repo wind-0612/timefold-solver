@@ -149,6 +149,7 @@
             <xs:element name="unionMoveSelector" type="tns:unionMoveSelectorConfig"/>
           </xs:choice>
           <xs:element minOccurs="0" name="forager" type="tns:constructionHeuristicForagerConfig"/>
+          <xs:element minOccurs="0" name="moveThreadCount" type="xs:string"/>
         </xs:sequence>
       </xs:extension>
     </xs:complexContent>

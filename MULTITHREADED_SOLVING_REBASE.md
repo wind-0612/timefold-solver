@@ -29,23 +29,28 @@ same terms, modified for ai.timefold.solver package structure"。
 
 ## 2. 本次改动面速览
 
-**硬性约束:只修改 3 个已存在文件,其余全部为新增文件。**
+**硬性约束:只修改已有装配/配置/XSD 文件,核心实现全部为新增文件(LS 与 CH 各一份自包含实现)。**
 
 ### 2.1 修改的已有文件
 
-| 文件 | 改动量 | 性质 | 关键位置 |
-|---|---|---|---|
-| `core/src/main/java/ai/timefold/solver/core/config/localsearch/LocalSearchPhaseConfig.java` | +27 行,纯新增 | 配置层 | `@XmlType(propOrder)` 末尾追加 `"moveThreadCount"`;新增 `@XmlElement` 字段;getter/setter/with 方法;`inherit()` 内一行合并 |
-| `core/src/main/java/ai/timefold/solver/core/impl/localsearch/DefaultLocalSearchPhaseFactory.java` | +72/-4 行 | 装配层 | `buildDecider(...)` 主体仅改 3 行(if-else 分支);其余为 3 个**新增私有方法** |
-| `core/src/main/java/ai/timefold/solver/core/impl/solver/thread/ChildThreadType.java` | **零改动** | — | `MOVE_THREAD` 枚举值官方本就保留,无需补 |
+| 文件 | 性质 | 关键位置 |
+|---|---|---|
+| `core/.../config/localsearch/LocalSearchPhaseConfig.java` | 配置层 | `@XmlType(propOrder)` 末尾追加 `"moveThreadCount"`;`@XmlElement` 字段;getter/setter/with;`inherit()` 合并 |
+| `core/.../config/constructionheuristic/ConstructionHeuristicPhaseConfig.java` | 配置层 | 同上(为 CH 阶段提供 phase 级 `moveThreadCount`) |
+| `core/.../impl/localsearch/DefaultLocalSearchPhaseFactory.java` | 装配层 | `buildDecider(...)` 仅改分支,其余为 3 个新增私有方法 |
+| `core/.../impl/constructionheuristic/DefaultConstructionHeuristicPhaseFactory.java` | 装配层 | `buildDecider(...)` 改分支,其余为 3 个新增私有方法(EE 优先、社区回退) |
+| `core/src/main/resources/solver.xsd`、`tools/benchmark/src/main/resources/benchmark.xsd` | XSD | `localSearchPhaseConfig` 与 `constructionHeuristicPhaseConfig` 各加一行 `moveThreadCount` |
+| `core/.../impl/solver/thread/ChildThreadType.java` | **零改动** | `MOVE_THREAD` 枚举值官方本就保留,无需补 |
 
 ### 2.2 新增文件(官方永远不会有同名路径 → **rebase 零冲突**)
 
 | 文件 | 说明 |
 |---|---|
 | `core/src/main/java/ai/timefold/solver/core/impl/solver/thread/MoveThreadCountResolver.java` | 静态工具类,解析 `"NONE"` / `"AUTO"` / 正整数字符串;无任何状态、无依赖,冲突面为零 |
-| `core/src/main/java/ai/timefold/solver/core/impl/localsearch/decider/MultiThreadedLocalSearchDecider.java` | 核心实现,单文件自包含(~560 行):继承 `LocalSearchDecider`;嵌套 sealed `MoveThreadOperation` + 4 个 record 操作类(Setup/Destroy/ApplyStep/MoveEvaluation)+ 嵌套 `MoveThreadRunner` + 嵌套 `OrderedMoveResultQueue` |
-| `core/src/test/java/ai/timefold/solver/core/impl/localsearch/decider/MultiThreadedLocalSearchTest.java` | 5 个测试:默认/NONE/1 等价性、MT=2 两次可复现、MT=2 与单线程结果一致(回归)、异常传播、线程池清理 |
+| `core/src/main/java/ai/timefold/solver/core/impl/localsearch/decider/MultiThreadedLocalSearchDecider.java` | LS 核心实现,单文件自包含(~650 行):继承 `LocalSearchDecider`;嵌套 sealed `MoveThreadOperation` + 4 个 record 操作类 + `MoveThreadRunner` + `OrderedMoveResultQueue` |
+| `core/src/main/java/ai/timefold/solver/core/impl/constructionheuristic/decider/MultiThreadedConstructionHeuristicDecider.java` | CH 核心实现,同构自包含(~550 行):继承 `ConstructionHeuristicDecider`;主线程过滤 `isAllowedNonDoableMove` 与非 doable move,确保与单线程 CH 索引对齐;区分 `QUIT_EARLY` 与 `PHASE_TERMINATED` 两种提前终止 |
+| `core/src/test/java/ai/timefold/solver/core/impl/localsearch/decider/MultiThreadedLocalSearchTest.java` | 5 个测试:默认/NONE/1 等价性、MT=2 两次可复现、MT=2 与单线程结果一致、异常传播、线程池清理 |
+| `core/src/test/java/ai/timefold/solver/core/impl/constructionheuristic/decider/MultiThreadedConstructionHeuristicTest.java` | 6 个测试:同上 5 项 + solver 级 `moveThreadCount` 同时驱动 CH+LS 双阶段 |
 
 ### 2.3 可回退性
 
@@ -74,19 +79,18 @@ SolverConfig solverConfig = new SolverConfig()
 取值:`"NONE"` / 不配置(默认,单线程,行为与改动前完全一致)| `"AUTO"`(CPU 核数 − 1,
 下限 1)| `"3"` 等正整数(`"1"` 等价单线程;非法值抛 `IllegalArgumentException`)。
 
-### 3.2 solver 级配置的限制
+### 3.2 solver 级配置
 
-`SolverConfig.setMoveThreadCount("2")`(solver 级)在本 fork 中**仅当 phase 列表只含
-Local Search 时生效**。默认 CH+LS 组合下,Construction Heuristic 工厂仍按官方逻辑抛
-enterprise 异常(CH 不在本次改动面内)。phase 级配置优先于 solver 级。
+`SolverConfig.setMoveThreadCount("2")`(solver 级)对本 fork 的 **CH 与 LS 两个阶段同时生效**,
+默认 CH+LS 组合无需再额外配置。phase 级(`<constructionHeuristic>` / `<localSearch>` 内)配置优先于 solver 级。
 
 ### 3.3 XML
 
-`<localSearch>` 内加 `<moveThreadCount>2</moveThreadCount>`。
-注意:带 `https://timefold.ai/xsd/solver` 命名空间的 XML 会触发 `core/src/main/resources/solver.xsd`
-校验,该文件不在改动面内——需在 XSD 的 `localSearchPhaseConfig` 序列中同步添加
-`<xs:element minOccurs="0" name="moveThreadCount" type="xs:string"/>`
-(工作区预存的一行改动即此内容;若官方重新生成 XSD,请核对该元素存在)。
+`<localSearch>` 和 `<constructionHeuristic>` 内均可加 `<moveThreadCount>2</moveThreadCount>`。
+带 `https://timefold.ai/xsd/solver` 命名空间的 XML 会触发 `core/src/main/resources/solver.xsd`
+校验,已同步在 `localSearchPhaseConfig` 与 `constructionHeuristicPhaseConfig` 序列中添加
+`<xs:element minOccurs="0" name="moveThreadCount" type="xs:string"/>`(benchmark.xsd 同理);
+若官方重新生成 XSD,请核对这两处元素存在。
 
 ### 3.4 使用前提
 
@@ -106,7 +110,7 @@ enterprise 异常(CH 不在本次改动面内)。phase 级配置优先于 solver
 mvn -pl core compile
 
 # 哨兵 2:多线程专项测试,锁定行为
-mvn -pl core test "-Dtest=MultiThreadedLocalSearchTest"
+mvn -pl core test "-Dtest=MultiThreadedLocalSearchTest,MultiThreadedConstructionHeuristicTest"
 
 # 哨兵 3:相关包回归(共 600+ 用例)
 mvn -pl core test "-Dtest=ai.timefold.solver.core.impl.localsearch.**.*Test,ai.timefold.solver.core.config.**.*Test"
@@ -139,7 +143,14 @@ var decider = moveThreadCount <= 1
 | `buildMultiThreadedDecider(...)` | 默认 buffer(未配置时 10,`selectedMoveBufferSize = moveThreadCount × buffer`);`configPolicy.buildThreadFactory(ChildThreadType.MOVE_THREAD)`;构造 decider;断言设置(`isFullyAsserted()` → setAssertStepScoreFromScratch;`isIntrusivelyAsserted()` → setAssertExpectedStepScore + setAssertShadowVariablesAreNotStaleAfterStep) | 官方若改 `HeuristicConfigPolicy.buildThreadFactory` / `getMoveThreadBufferSize` 签名,在此适配 |
 | `tryBuildEnterpriseMultiThreadedDecider(...)` | classpath 有 Enterprise Edition 时优先走官方 enterprise 实现(license 异常照常抛 `IllegalStateException`);不在时返回 null → 社区实现 | **官方改 `TimefoldSolverEnterpriseService.buildLocalSearch` 签名时只需改这一处** |
 
-### ② `LocalSearchPhaseConfig`(官方新增字段时必然冲突,但无逻辑冲突)
+### ①b `DefaultConstructionHeuristicPhaseFactory.buildDecider`(与 ① 同构)
+
+形态与 LS 工厂一致:`resolveMoveThreadCount` → `moveThreadCount <= 1` 单线程,否则
+`buildMultiThreadedDecider`,内部先 `tryBuildEnterpriseMultiThreadedDecider` 调用
+`TimefoldSolverEnterpriseService.load().buildConstructionHeuristic(termination, forager, configPolicy)`,
+无 EE 时回退 `MultiThreadedConstructionHeuristicDecider`。官方改 SPI 签名时只需改这一处。
+
+### ② `LocalSearchPhaseConfig` / `ConstructionHeuristicPhaseConfig`(官方新增字段时必然冲突,但无逻辑冲突)
 
 - `@XmlType(propOrder)` 末尾的 `"moveThreadCount"`(JAXB 要求 propOrder 列全所有映射属性,合并方式:逐行拼接)
 - `@XmlElement(name = "moveThreadCount")` 字段声明
@@ -212,11 +223,11 @@ var decider = moveThreadCount <= 1
 
 ```powershell
 mvn -pl core compile                                                     # 编译哨兵
-mvn -pl core test "-Dtest=MultiThreadedLocalSearchTest"                  # 5 个专项测试
+mvn -pl core test "-Dtest=MultiThreadedLocalSearchTest,MultiThreadedConstructionHeuristicTest"  # 11 个专项测试
 mvn -pl core test                                                        # core 模块全量回归
 ```
 
-专项测试的 5 个用例(任一失败都说明行为分叉,先查第 6 节):
+`MultiThreadedLocalSearchTest` 的 5 个用例(任一失败都说明行为分叉,先查第 6 节):
 
 | 用例 | 锁定的行为 |
 |---|---|
@@ -225,3 +236,16 @@ mvn -pl core test                                                        # core 
 | `twoThreadsMatchesSingleThreadedResult` | MT=2 与单线程(改动前行为)解与分数轨迹完全一致——核心回归断言 |
 | `exceptionInCustomMovePropagatesToCaller` | move 线程异常传播至调用方,不吞、不挂死 |
 | `noMoveThreadLingersAfterSolve` | 求解结束后无残留 MoveThread 线程 |
+
+`MultiThreadedConstructionHeuristicTest` 的 6 个用例(前 5 个同上,新增):
+
+| 用例 | 锁定的行为 |
+|---|---|
+| `solverLevelMoveThreadCountAppliesToBothPhases` | solver 级 `moveThreadCount` 同时驱动 CH 与 LS 双阶段,结果与单线程一致 |
+
+CH 实现的两个语义要点(勿"顺手简化"):
+
+1. 主线程先过滤 `!isAllowedNonDoableMove(move) && !MoveAdapters.isDoable(...)` 再分配 `moveIndex`,
+   与单线程 `ConstructionHeuristicDecider` 的索引语义一致,否则 `OrderedMoveResultQueue` 会等待缺失索引而挂死。
+2. `forager.isQuitEarly()` 与 `termination.isPhaseTerminated()` 必须区分:前者仍调用 `pickMove`,
+   后者设 `terminatedPrematurely = true` 并跳过 `pickMove`,避免选中劣化 move。
