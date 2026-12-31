@@ -50,7 +50,7 @@ same terms, modified for ai.timefold.solver package structure"。
 | `core/src/main/java/ai/timefold/solver/core/impl/localsearch/decider/MultiThreadedLocalSearchDecider.java` | LS 核心实现,单文件自包含(~650 行):继承 `LocalSearchDecider`;嵌套 sealed `MoveThreadOperation` + 4 个 record 操作类 + `MoveThreadRunner` + `OrderedMoveResultQueue` |
 | `core/src/main/java/ai/timefold/solver/core/impl/constructionheuristic/decider/MultiThreadedConstructionHeuristicDecider.java` | CH 核心实现,同构自包含(~550 行):继承 `ConstructionHeuristicDecider`;主线程过滤 `isAllowedNonDoableMove` 与非 doable move,确保与单线程 CH 索引对齐;区分 `QUIT_EARLY` 与 `PHASE_TERMINATED` 两种提前终止 |
 | `core/src/test/java/ai/timefold/solver/core/impl/localsearch/decider/MultiThreadedLocalSearchTest.java` | 5 个测试:默认/NONE/1 等价性、MT=2 两次可复现、MT=2 与单线程结果一致、异常传播、线程池清理 |
-| `core/src/test/java/ai/timefold/solver/core/impl/constructionheuristic/decider/MultiThreadedConstructionHeuristicTest.java` | 6 个测试:同上 5 项 + solver 级 `moveThreadCount` 同时驱动 CH+LS 双阶段 |
+| `core/src/test/java/ai/timefold/solver/core/impl/constructionheuristic/decider/MultiThreadedConstructionHeuristicTest.java` | 7 个测试:同上 5 项 + solver 级 `moveThreadCount` 同时驱动 CH+LS 双阶段 + 小 `moveThreadBufferSize` 仍评估全部 move |
 
 ### 2.3 可回退性
 
@@ -249,3 +249,7 @@ CH 实现的两个语义要点(勿"顺手简化"):
    与单线程 `ConstructionHeuristicDecider` 的索引语义一致,否则 `OrderedMoveResultQueue` 会等待缺失索引而挂死。
 2. `forager.isQuitEarly()` 与 `termination.isPhaseTerminated()` 必须区分:前者仍调用 `pickMove`,
    后者设 `terminatedPrematurely = true` 并跳过 `pickMove`,避免选中劣化 move。
+3. `selectedMoveBufferSize` **只限定在途 move 窗口**,不能用作每步评估的 move 总数上限。
+   `decideNextStep` 必须以「有界在途窗口 + 流式消费结果」把 step 的全部 move 送进 `forager`,
+   再调用 `pickMove`,否则当每步 move 数超过缓冲区时会静默丢弃后续 move、劣化 CH 初解
+   (`smallMoveThreadBufferStillEvaluatesEveryMove` 锁定该语义)。

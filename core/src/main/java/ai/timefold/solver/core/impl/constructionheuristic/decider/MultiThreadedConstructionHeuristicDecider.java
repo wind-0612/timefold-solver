@@ -175,20 +175,16 @@ public class MultiThreadedConstructionHeuristicDecider<Solution_> extends Constr
         int selectMoveIndex = 0;
         int movesInPlay = 0;
         boolean terminatedPrematurely = false;
-        do {
+        // Stream every move of the step through a bounded in-flight window.
+        // ConstructionHeuristicDecider (single-threaded) evaluates the entire step's move set before
+        // pickMove(); capping the total number of moves at selectedMoveBufferSize would silently drop
+        // moves and degrade the initial solution. selectedMoveBufferSize only bounds in-flight moves.
+        while (true) {
             boolean hasNextMove = moveIterator.hasNext();
-            // First fill the buffer so move evaluation can run freely in parallel
-            // For reproducibility, the selectedMoveBufferSize always need to be entirely selected,
-            // even if some of those moves won't end up being evaluated or foraged
-            if (movesInPlay > 0 && (selectMoveIndex >= selectedMoveBufferSize || !hasNextMove)) {
-                ForageOutcome outcome = forageResult(stepScope, stepIndex);
-                if (outcome != ForageOutcome.CONTINUE) {
-                    terminatedPrematurely = outcome == ForageOutcome.PHASE_TERMINATED;
-                    break;
-                }
-                movesInPlay--;
+            if (!hasNextMove && movesInPlay == 0) {
+                break;
             }
-            if (hasNextMove) {
+            if (hasNextMove && movesInPlay < selectedMoveBufferSize) {
                 Move<Solution_> move = moveIterator.next();
                 // Mirror ConstructionHeuristicDecider: skip non-doable moves that CH is not allowed to execute
                 // before assigning a move index, so the result queue stays aligned with single-threaded indexing.
@@ -199,8 +195,15 @@ public class MultiThreadedConstructionHeuristicDecider<Solution_> extends Constr
                 operationQueue.add(new MoveEvaluationOperation<>(stepIndex, selectMoveIndex, move));
                 selectMoveIndex++;
                 movesInPlay++;
+            } else {
+                ForageOutcome outcome = forageResult(stepScope, stepIndex);
+                if (outcome != ForageOutcome.CONTINUE) {
+                    terminatedPrematurely = outcome == ForageOutcome.PHASE_TERMINATED;
+                    break;
+                }
+                movesInPlay--;
             }
-        } while (movesInPlay > 0);
+        }
 
         // Do not evaluate the remaining selected moves for this step that haven't started evaluation yet
         operationQueue.clear();

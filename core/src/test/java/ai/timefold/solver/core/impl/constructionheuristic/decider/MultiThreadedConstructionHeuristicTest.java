@@ -125,6 +125,23 @@ class MultiThreadedConstructionHeuristicTest {
     }
 
     /**
+     * selectedMoveBufferSize only bounds the in-flight window; every move of a CH step must still
+     * be evaluated before pickMove(), otherwise a small buffer silently degrades the CH initial
+     * solution compared to single-threaded ConstructionHeuristicDecider.
+     */
+    @Test
+    @Timeout(60)
+    void smallMoveThreadBufferStillEvaluatesEveryMove() {
+        var singleThread = solve(buildSolverConfig(null));
+        // selectedMoveBufferSize = 2 * 1 = 2 < VALUE_COUNT moves per CH step
+        var multiThread = solve(buildSolverConfig("2").withMoveThreadBufferSize(1));
+
+        assertThat(multiThread.scoreTrace()).isEqualTo(singleThread.scoreTrace());
+        assertThat(describe(multiThread.solution())).isEqualTo(describe(singleThread.solution()));
+        assertThat(multiThread.solution().getScore()).isEqualTo(singleThread.solution().getScore());
+    }
+
+    /**
      * An exception thrown inside a custom Move on a move thread must propagate to the caller
      * instead of being swallowed or hanging the solver.
      */
