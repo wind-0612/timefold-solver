@@ -30,6 +30,16 @@ class BanquetConstraintProviderTest {
     }
 
     @Test
+    void resourceConflictAllowsZeroDurationTasks() {
+        var first = new CookingTask("J2-O10", "作业 J2", "工序 10", KitchenResource.of("M9"), 0, 5);
+        var second = new CookingTask("J3-O10", "作业 J3", "工序 10", KitchenResource.of("M9"), 4, 3);
+
+        constraintVerifier.verifyThat((provider, factory) -> BanquetConstraintProvider.resourceConflict(factory))
+                .given(first, second)
+                .penalizesBy(0);
+    }
+
+    @Test
     void taskTimingPenalizesExactDelayViolation() {
         var fry = new CookingTask("B-fry", "糖醋里脊", "炸里脊", KitchenResource.FRYER, 8, 0);
         var stir = new CookingTask("B-stir", "糖醋里脊", "炒里脊", KitchenResource.WOK, 5, 11);

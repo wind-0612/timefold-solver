@@ -39,7 +39,7 @@ public final class BanquetApp {
         for (var resource : resourceList) {
             System.out.printf("%n[%s]%n", resource.getDisplayName());
             solution.getTaskList().stream()
-                    .filter(task -> task.getResource() == resource)
+                    .filter(task -> resource.equals(task.getResource()))
                     .sorted(Comparator.comparing(CookingTask::getStartMinute))
                     .forEach(task -> System.out.printf("%s-%s  %-8s %-8s %s%n",
                             formatMinute(task.getStartMinute()), formatMinute(task.getEndMinute()),

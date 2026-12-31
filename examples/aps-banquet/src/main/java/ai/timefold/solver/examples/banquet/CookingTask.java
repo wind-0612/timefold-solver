@@ -4,7 +4,7 @@ import ai.timefold.solver.core.api.domain.common.PlanningId;
 import ai.timefold.solver.core.api.domain.entity.PlanningEntity;
 import ai.timefold.solver.core.api.domain.variable.PlanningVariable;
 
-/** One cooking operation with a planning variable for its start minute. */
+/** One cooking operation with a planning variable for its start minute. A zero duration is an instantaneous operation. */
 @PlanningEntity
 public final class CookingTask {
 
@@ -28,9 +28,9 @@ public final class CookingTask {
 
     CookingTask(String id, String dishName, String operationName, KitchenResource resource, int durationMinutes,
             Integer startMinute) {
-        if (durationMinutes <= 0) {
+        if (durationMinutes < 0) {
             throw new IllegalArgumentException(
-                    "The durationMinutes (%d) of task (%s) must be positive.".formatted(durationMinutes, id));
+                    "The durationMinutes (%d) of task (%s) must not be negative.".formatted(durationMinutes, id));
         }
         this.id = id;
         this.dishName = dishName;
