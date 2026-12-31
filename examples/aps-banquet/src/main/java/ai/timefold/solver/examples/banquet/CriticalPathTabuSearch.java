@@ -9,10 +9,11 @@ import java.util.function.BooleanSupplier;
 import java.util.function.IntConsumer;
 
 /**
- * Tabu search over resource task orders with a critical-block neighborhood (N7).
+ * Tabu search over resource task orders with a critical-block neighborhood (N7) and resource reassignment.
  * <p>
  * The neighborhood swaps the first two or last two tasks of each critical block (N5),
- * and reinserts a boundary task before or after the block (boundary reinsertion).
+ * reinserts a boundary task before or after the block (boundary reinsertion),
+ * and moves a critical task to another candidate resource at its estimated best gap.
  * Each search run starts with the cheap swap-only neighborhood and switches to the full
  * reinsertion neighborhood after a stagnation period.
  * The instance must be a pure job shop: all constraints are lower-bound precedence edges.
@@ -21,21 +22,29 @@ import java.util.function.IntConsumer;
 final class CriticalPathTabuSearch {
 
     /** Result of one tabu search run. */
-    record Outcome(List<List<Integer>> orders, int[] starts, int makespan) {
+    record Outcome(List<List<Integer>> orders, int[] resources, int[] starts, int makespan) {
     }
+
+    private static final int MOVE_NONE = 0;
+    private static final int MOVE_BLOCK = 1;
+    private static final int MOVE_ASSIGN = 2;
 
     private final int taskCount;
     private final int resourceCount;
     private final int[] durations;
-    private final int[] resources;
+    private final int[] resourceOfTask;
+    private final int[][] candidateResources;
+    private final int[][] candidateDurations;
     private final int[] position;
     private final int[] depPredCount;
     private final int[] outStart;
     private final int[] outTarget;
     private final int[] outWeight;
+    private final boolean[] outFollowsDuration;
     private final int[] inStart;
     private final int[] inSource;
     private final int[] inWeight;
+    private final boolean[] inFollowsDuration;
     private final int[] indegree;
     private final int[] queue;
     private final int[] scratchQueue;
@@ -53,11 +62,17 @@ final class CriticalPathTabuSearch {
     private int blockCount;
 
     private CriticalPathTabuSearch(int taskCount, int resourceCount, int[] durations, int[] resources,
-            List<Integer> depFrom, List<Integer> depTo, List<Integer> depWeight) {
+            int[][] candidateResources, int[][] candidateDurations, List<Integer> depFrom, List<Integer> depTo,
+            List<Integer> depWeight, boolean[] depFollowsDuration) {
         this.taskCount = taskCount;
         this.resourceCount = resourceCount;
-        this.durations = durations;
-        this.resources = resources;
+        this.durations = durations.clone();
+        this.resourceOfTask = Arrays.copyOf(resources, taskCount);
+        this.candidateResources = candidateResources;
+        this.candidateDurations = candidateDurations;
+        for (var task = 0; task < taskCount; task++) {
+            this.durations[task] = durationFor(task, this.resourceOfTask[task]);
+        }
         this.position = new int[taskCount];
         this.indegree = new int[taskCount];
         this.queue = new int[taskCount];
@@ -92,11 +107,13 @@ final class CriticalPathTabuSearch {
         }
         this.outTarget = new int[depCount];
         this.outWeight = new int[depCount];
+        this.outFollowsDuration = new boolean[depCount];
         var cursor = Arrays.copyOf(outStart, taskCount);
         for (var e = 0; e < depCount; e++) {
             var slot = cursor[depFrom.get(e)]++;
             outTarget[slot] = depTo.get(e);
             outWeight[slot] = depWeight.get(e);
+            outFollowsDuration[slot] = depFollowsDuration != null && depFollowsDuration[e];
         }
         this.inStart = new int[taskCount + 1];
         for (var e = 0; e < depCount; e++) {
@@ -107,20 +124,64 @@ final class CriticalPathTabuSearch {
         }
         this.inSource = new int[depCount];
         this.inWeight = new int[depCount];
+        this.inFollowsDuration = new boolean[depCount];
         cursor = Arrays.copyOf(inStart, taskCount);
         for (var e = 0; e < depCount; e++) {
             var slot = cursor[depTo.get(e)]++;
             inSource[slot] = depFrom.get(e);
             inWeight[slot] = depWeight.get(e);
+            inFollowsDuration[slot] = depFollowsDuration != null && depFollowsDuration[e];
         }
     }
 
-    /** Runs tabu search and returns the best schedule that it finds, or null when the start orders are infeasible. */
+    private int durationFor(int task, int resource) {
+        var candidates = candidateResources[task];
+        for (var c = 0; c < candidates.length; c++) {
+            if (candidates[c] == resource) {
+                return candidateDurations[task][c];
+            }
+        }
+        return durations[task];
+    }
+
+    /** Runs tabu search with a fixed resource per task. */
     static Outcome search(List<List<Integer>> initialOrders, int taskCount, int resourceCount, int[] durations,
             int[] resources, List<Integer> depFrom, List<Integer> depTo, List<Integer> depWeight,
             int iterationLimit, Random random, BooleanSupplier terminated, IntConsumer improvementListener) {
-        var search = new CriticalPathTabuSearch(taskCount, resourceCount, durations, resources, depFrom, depTo,
-                depWeight);
+        var fixedCandidateResources = new int[taskCount][];
+        var fixedCandidateDurations = new int[taskCount][];
+        for (var task = 0; task < taskCount; task++) {
+            fixedCandidateResources[task] = new int[] { resources[task] };
+            fixedCandidateDurations[task] = new int[] { durations[task] };
+        }
+        return search(initialOrders, taskCount, resourceCount, durations, resources, fixedCandidateResources,
+                fixedCandidateDurations, depFrom, depTo, depWeight, null, iterationLimit, random, terminated,
+                improvementListener);
+    }
+
+    /**
+     * Runs tabu search and returns the best schedule that it finds, or null when the start orders are infeasible.
+     * A task can move to any resource in its candidate resources.
+     */
+    static Outcome search(List<List<Integer>> initialOrders, int taskCount, int resourceCount, int[] durations,
+            int[] resources, int[][] candidateResources, int[][] candidateDurations, List<Integer> depFrom,
+            List<Integer> depTo, List<Integer> depWeight, int iterationLimit, Random random,
+            BooleanSupplier terminated, IntConsumer improvementListener) {
+        return search(initialOrders, taskCount, resourceCount, durations, resources, candidateResources,
+                candidateDurations, depFrom, depTo, depWeight, null, iterationLimit, random, terminated,
+                improvementListener);
+    }
+
+    /**
+     * Runs tabu search where a dependency whose flag is true adds the duration of its predecessor
+     * to the passed dependency weight. Use it when the duration of a task depends on its resource.
+     */
+    static Outcome search(List<List<Integer>> initialOrders, int taskCount, int resourceCount, int[] durations,
+            int[] resources, int[][] candidateResources, int[][] candidateDurations, List<Integer> depFrom,
+            List<Integer> depTo, List<Integer> depWeight, boolean[] depFollowsDuration, int iterationLimit,
+            Random random, BooleanSupplier terminated, IntConsumer improvementListener) {
+        var search = new CriticalPathTabuSearch(taskCount, resourceCount, durations, resources, candidateResources,
+                candidateDurations, depFrom, depTo, depWeight, depFollowsDuration);
         return search.run(initialOrders, iterationLimit, random, terminated, improvementListener);
     }
 
@@ -133,9 +194,11 @@ final class CriticalPathTabuSearch {
         }
         var currentMakespan = makespan(starts);
         var bestOrders = copyOrders(currentOrders);
+        var bestResources = resourceOfTask.clone();
         var bestStarts = starts.clone();
         var bestMakespan = currentMakespan;
         var tabuUntil = new HashMap<Long, Integer>();
+        var tabuMachineUntil = new HashMap<Long, Integer>();
         var lastImprovement = 0;
         var reinsertion = false;
 
@@ -144,13 +207,15 @@ final class CriticalPathTabuSearch {
                 reinsertion = true;
             }
             computeCriticalBlocks(currentOrders);
-            var bestAllowedResource = -1;
-            var bestAllowedFrom = -1;
-            var bestAllowedTo = -1;
+            var bestAllowedKind = MOVE_NONE;
+            var bestAllowedA = -1;
+            var bestAllowedB = -1;
+            var bestAllowedC = -1;
             var bestAllowedMakespan = Integer.MAX_VALUE;
-            var bestAnyResource = -1;
-            var bestAnyFrom = -1;
-            var bestAnyTo = -1;
+            var bestAnyKind = MOVE_NONE;
+            var bestAnyA = -1;
+            var bestAnyB = -1;
+            var bestAnyC = -1;
             var bestAnyMakespan = Integer.MAX_VALUE;
 
             for (var resource = 0; resource < resourceCount; resource++) {
@@ -179,40 +244,96 @@ final class CriticalPathTabuSearch {
                             continue;
                         }
                         if (result < bestAnyMakespan || (result == bestAnyMakespan && random.nextBoolean())) {
+                            bestAnyKind = MOVE_BLOCK;
+                            bestAnyA = resource;
+                            bestAnyB = from;
+                            bestAnyC = to;
                             bestAnyMakespan = result;
-                            bestAnyResource = resource;
-                            bestAnyFrom = from;
-                            bestAnyTo = to;
                         }
                         if (isAllowed(order, from, to, result, bestMakespan, tabuUntil, iteration)
                                 && (result < bestAllowedMakespan
                                         || (result == bestAllowedMakespan && random.nextBoolean()))) {
+                            bestAllowedKind = MOVE_BLOCK;
+                            bestAllowedA = resource;
+                            bestAllowedB = from;
+                            bestAllowedC = to;
                             bestAllowedMakespan = result;
-                            bestAllowedResource = resource;
-                            bestAllowedFrom = from;
-                            bestAllowedTo = to;
                         }
                     }
                 }
             }
 
-            var moveResource = bestAllowedResource != -1 ? bestAllowedResource : bestAnyResource;
-            var moveFrom = bestAllowedResource != -1 ? bestAllowedFrom : bestAnyFrom;
-            var moveTo = bestAllowedResource != -1 ? bestAllowedTo : bestAnyTo;
-            if (moveResource == -1) {
-                break;
-            }
-            var moveOrder = currentOrders.get(moveResource);
-            var movedTask = moveOrder.get(moveFrom);
-            var tenure = 5 + random.nextInt(8);
-            var low = Math.min(moveFrom, moveTo);
-            var high = Math.max(moveFrom, moveTo);
-            for (var k = low; k <= high; k++) {
-                if (k != moveFrom) {
-                    tabuUntil.put(pairKey(movedTask, moveOrder.get(k)), iteration + tenure);
+            for (var task = 0; task < taskCount; task++) {
+                var candidates = candidateResources[task];
+                if (!critical[task] || candidates.length <= 1) {
+                    continue;
+                }
+                var currentResource = resourceOfTask[task];
+                var ready = 0;
+                for (var e = inStart[task]; e < inStart[task + 1]; e++) {
+                    var predecessor = inSource[e];
+                    var edgeWeight = inWeight[e] + (inFollowsDuration[e] ? durations[predecessor] : 0);
+                    ready = Math.max(ready, starts[predecessor] + edgeWeight);
+                }
+                for (var candidateIndex = 0; candidateIndex < candidates.length; candidateIndex++) {
+                    var candidate = candidates[candidateIndex];
+                    if (candidate == currentResource) {
+                        continue;
+                    }
+                    var candidateDuration = candidateDurations[task][candidateIndex];
+                    var gap = bestInsertionGap(currentOrders.get(candidate), candidateDuration, ready, tail[task]);
+                    var result = evaluateAssignMove(currentOrders, task, candidate, gap);
+                    if (result == INFEASIBLE) {
+                        continue;
+                    }
+                    if (result < bestAnyMakespan || (result == bestAnyMakespan && random.nextBoolean())) {
+                        bestAnyKind = MOVE_ASSIGN;
+                        bestAnyA = task;
+                        bestAnyB = candidate;
+                        bestAnyC = gap;
+                        bestAnyMakespan = result;
+                    }
+                    if (isAssignAllowed(task, candidate, result, bestMakespan, tabuMachineUntil, iteration)
+                            && (result < bestAllowedMakespan
+                                    || (result == bestAllowedMakespan && random.nextBoolean()))) {
+                        bestAllowedKind = MOVE_ASSIGN;
+                        bestAllowedA = task;
+                        bestAllowedB = candidate;
+                        bestAllowedC = gap;
+                        bestAllowedMakespan = result;
+                    }
                 }
             }
-            insertWithPosition(currentOrders, moveResource, moveFrom, moveTo);
+
+            if (bestAllowedKind != MOVE_NONE) {
+                bestAnyKind = bestAllowedKind;
+                bestAnyA = bestAllowedA;
+                bestAnyB = bestAllowedB;
+                bestAnyC = bestAllowedC;
+            }
+            if (bestAnyKind == MOVE_NONE) {
+                break;
+            }
+            if (bestAnyKind == MOVE_BLOCK) {
+                var moveOrder = currentOrders.get(bestAnyA);
+                var movedTask = moveOrder.get(bestAnyB);
+                var tenure = 5 + random.nextInt(8);
+                var low = Math.min(bestAnyB, bestAnyC);
+                var high = Math.max(bestAnyB, bestAnyC);
+                for (var k = low; k <= high; k++) {
+                    if (k != bestAnyB) {
+                        tabuUntil.put(pairKey(movedTask, moveOrder.get(k)), iteration + tenure);
+                    }
+                }
+                insertWithPosition(currentOrders, bestAnyA, bestAnyB, bestAnyC);
+            } else {
+                var movedTask = bestAnyA;
+                var targetResource = bestAnyB;
+                var sourceResource = resourceOfTask[movedTask];
+                var tenure = 5 + random.nextInt(8);
+                tabuMachineUntil.put(assignKey(movedTask, sourceResource), iteration + tenure);
+                moveTaskToResource(currentOrders, movedTask, sourceResource, targetResource, bestAnyC);
+            }
             if (!evaluate(currentOrders, starts, topo)) {
                 // Should not happen: the candidate was feasible. Stop.
                 break;
@@ -222,6 +343,7 @@ final class CriticalPathTabuSearch {
             if (currentMakespan < bestMakespan) {
                 bestMakespan = currentMakespan;
                 bestOrders = copyOrders(currentOrders);
+                bestResources = resourceOfTask.clone();
                 bestStarts = starts.clone();
                 lastImprovement = iteration;
                 if (improvementListener != null) {
@@ -229,7 +351,7 @@ final class CriticalPathTabuSearch {
                 }
             }
         }
-        return new Outcome(bestOrders, bestStarts, bestMakespan);
+        return new Outcome(bestOrders, bestResources, bestStarts, bestMakespan);
     }
 
     private static final int INFEASIBLE = Integer.MAX_VALUE;
@@ -258,7 +380,7 @@ final class CriticalPathTabuSearch {
         var count = fillBlockMoves(flatMoves, blockStart, blockEnd, orderSize, reinsertion);
         var moves = new ArrayList<int[]>(count);
         for (var m = 0; m < count; m++) {
-            moves.add(new int[] {flatMoves[2 * m], flatMoves[2 * m + 1]});
+            moves.add(new int[] { flatMoves[2 * m], flatMoves[2 * m + 1] });
         }
         return moves;
     }
@@ -315,14 +437,15 @@ final class CriticalPathTabuSearch {
             var taskTail = tail[task];
             for (var e = inStart[task]; e < inStart[task + 1]; e++) {
                 var predecessor = inSource[e];
-                var candidate = inWeight[e] + taskTail;
+                var edgeWeight = inWeight[e] + (inFollowsDuration[e] ? durations[predecessor] : 0);
+                var candidate = edgeWeight + taskTail;
                 if (candidate > tail[predecessor]) {
                     tail[predecessor] = candidate;
                 }
             }
             var positionInOrder = position[task];
             if (positionInOrder > 0) {
-                var predecessor = orders.get(resources[task]).get(positionInOrder - 1);
+                var predecessor = orders.get(resourceOfTask[task]).get(positionInOrder - 1);
                 var candidate = durations[predecessor] + taskTail;
                 if (candidate > tail[predecessor]) {
                     tail[predecessor] = candidate;
@@ -373,6 +496,71 @@ final class CriticalPathTabuSearch {
             return INFEASIBLE;
         }
         return makespan(candidateStarts);
+    }
+
+    private int evaluateAssignMove(List<List<Integer>> orders, int task, int targetResource, int targetPosition) {
+        var sourceResource = resourceOfTask[task];
+        var sourcePosition = position[task];
+        moveTaskToResource(orders, task, sourceResource, targetResource, targetPosition);
+        var feasible = evaluate(orders, candidateStarts, scratchQueue);
+        moveTaskToResource(orders, task, targetResource, sourceResource, sourcePosition);
+        if (!feasible) {
+            return INFEASIBLE;
+        }
+        return makespan(candidateStarts);
+    }
+
+    private int bestInsertionGap(List<Integer> order, int duration, int ready, int taskTail) {
+        var bestGap = 0;
+        var bestEstimate = Integer.MAX_VALUE;
+        for (var gap = 0; gap <= order.size(); gap++) {
+            var start = ready;
+            if (gap > 0) {
+                var previous = order.get(gap - 1);
+                start = Math.max(start, starts[previous] + durations[previous]);
+            }
+            var estimate = start + taskTail;
+            if (gap < order.size()) {
+                var next = order.get(gap);
+                var delay = Math.max(0, start + duration - starts[next]);
+                estimate = Math.max(estimate, starts[next] + delay + tail[next]);
+            }
+            if (estimate < bestEstimate) {
+                bestEstimate = estimate;
+                bestGap = gap;
+            }
+        }
+        return bestGap;
+    }
+
+    private void moveTaskToResource(List<List<Integer>> orders, int task, int sourceResource, int targetResource,
+            int targetPosition) {
+        var sourceOrder = orders.get(sourceResource);
+        var sourcePosition = position[task];
+        sourceOrder.remove(sourcePosition);
+        for (var k = sourcePosition; k < sourceOrder.size(); k++) {
+            position[sourceOrder.get(k)] = k;
+        }
+        var targetOrder = orders.get(targetResource);
+        targetOrder.add(targetPosition, task);
+        for (var k = targetPosition; k < targetOrder.size(); k++) {
+            position[targetOrder.get(k)] = k;
+        }
+        resourceOfTask[task] = targetResource;
+        durations[task] = durationFor(task, targetResource);
+    }
+
+    private static boolean isAssignAllowed(int task, int targetResource, int makespan, int bestMakespan,
+            HashMap<Long, Integer> tabuMachineUntil, int iteration) {
+        if (makespan < bestMakespan) {
+            return true;
+        }
+        var until = tabuMachineUntil.get(assignKey(task, targetResource));
+        return until == null || until <= iteration;
+    }
+
+    private static long assignKey(int task, int resource) {
+        return ((long) task << 32) | (resource & 0xffffffffL);
     }
 
     private static boolean isAllowed(List<Integer> order, int from, int to, int makespan, int bestMakespan,
@@ -441,7 +629,8 @@ final class CriticalPathTabuSearch {
             var start = outStarts[task];
             for (var e = outStart[task]; e < outStart[task + 1]; e++) {
                 var target = outTarget[e];
-                var candidate = start + outWeight[e];
+                var edgeWeight = outWeight[e] + (outFollowsDuration[e] ? durations[task] : 0);
+                var candidate = start + edgeWeight;
                 if (candidate > outStarts[target]) {
                     outStarts[target] = candidate;
                 }
@@ -450,7 +639,7 @@ final class CriticalPathTabuSearch {
                 }
             }
             var positionInOrder = position[task];
-            var order = orders.get(resources[task]);
+            var order = orders.get(resourceOfTask[task]);
             if (positionInOrder + 1 < order.size()) {
                 var target = order.get(positionInOrder + 1);
                 var candidate = start + durations[task];

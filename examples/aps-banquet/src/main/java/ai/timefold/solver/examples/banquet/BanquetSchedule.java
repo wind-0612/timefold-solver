@@ -1,5 +1,6 @@
 package ai.timefold.solver.examples.banquet;
 
+import java.util.LinkedHashSet;
 import java.util.List;
 
 import ai.timefold.solver.core.api.domain.solution.PlanningEntityCollectionProperty;
@@ -49,6 +50,16 @@ public final class BanquetSchedule {
     /** @return the candidate start minutes. */
     public List<Integer> getStartMinuteList() {
         return startMinuteList;
+    }
+
+    /** @return the resources that the tasks can use. */
+    @ValueRangeProvider(id = "resourceRange")
+    public List<KitchenResource> getResourceList() {
+        var resources = new LinkedHashSet<KitchenResource>();
+        for (var task : taskList) {
+            resources.addAll(task.getCandidateResources());
+        }
+        return List.copyOf(resources);
     }
 
     /** @return the planning score. */

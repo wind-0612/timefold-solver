@@ -1,5 +1,7 @@
 package ai.timefold.solver.examples.banquet;
 
+import java.util.List;
+
 import ai.timefold.solver.core.api.score.stream.test.ConstraintVerifier;
 
 import org.junit.jupiter.api.Test;
@@ -26,6 +28,27 @@ class BanquetConstraintProviderTest {
 
         constraintVerifier.verifyThat((provider, factory) -> BanquetConstraintProvider.resourceConflict(factory))
                 .given(first, second)
+                .penalizesBy(0);
+    }
+
+    @Test
+    void resourceEligibilityPenalizesIneligibleMachine() {
+        var task = new CookingTask("J1-O5", "作业 J1", "工序 5", KitchenResource.of("M2"), 34,
+                List.of(KitchenResource.of("M2"), KitchenResource.of("M4")), 0);
+        task.setResource(KitchenResource.of("M9"));
+
+        constraintVerifier.verifyThat((provider, factory) -> BanquetConstraintProvider.resourceEligibility(factory))
+                .given(task)
+                .penalizesBy(1);
+    }
+
+    @Test
+    void resourceEligibilityAcceptsCandidateMachine() {
+        var task = new CookingTask("J1-O5", "作业 J1", "工序 5", KitchenResource.of("M2"), 34,
+                List.of(KitchenResource.of("M2"), KitchenResource.of("M4")), 0);
+
+        constraintVerifier.verifyThat((provider, factory) -> BanquetConstraintProvider.resourceEligibility(factory))
+                .given(task)
                 .penalizesBy(0);
     }
 

@@ -2,6 +2,8 @@ package ai.timefold.solver.examples.banquet;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Random;
@@ -61,22 +63,44 @@ public final class BanquetConstructionCommand implements PhaseCommand<BanquetSch
                 KitchenResource.STEAMER, KitchenResource.WOK)) {
             resourceById.put(standard, resourceById.size());
         }
+        for (var task : tasks) {
+            for (var candidate : task.getCandidateResources()) {
+                if (!resourceById.containsKey(candidate)) {
+                    resourceById.put(candidate, resourceById.size());
+                }
+            }
+        }
         var durations = new int[taskCount];
         var resources = new int[taskCount];
+        var candidateResources = new int[taskCount][];
+        var candidateDurations = new int[taskCount][];
+        var hasFlexibleRouting = false;
         var indexById = new HashMap<String, Integer>();
         for (var i = 0; i < taskCount; i++) {
             var task = tasks.get(i);
             indexById.put(task.getId(), i);
             durations[i] = task.getDurationMinutes();
-            resources[i] = resourceById.computeIfAbsent(task.getResource(),
-                    ignored -> resourceById.size());
+            resources[i] = resourceById.get(task.getResource());
+            var candidates = task.getCandidateResources();
+            var candidateIndices = new int[candidates.size()];
+            for (var c = 0; c < candidates.size(); c++) {
+                candidateIndices[c] = resourceById.get(candidates.get(c));
+            }
+            candidateResources[i] = candidateIndices;
+            candidateDurations[i] = task.getCandidateDurations();
+            if (candidateIndices.length > 1) {
+                hasFlexibleRouting = true;
+            }
         }
         var resourceCount = resourceById.size();
+        var flexibleRouting = hasFlexibleRouting;
         var restartCount = Math.max(MIN_RESTART_COUNT, BASE_RESTART_COUNT / taskCount);
 
         var lowFrom = new ArrayList<Integer>();
         var lowTo = new ArrayList<Integer>();
         var lowOffset = new ArrayList<Integer>();
+        var depBaseOffset = new ArrayList<Integer>();
+        var depFollowsDuration = new boolean[solution.getDependencyList().size()];
         var upFrom = new ArrayList<Integer>();
         var upTo = new ArrayList<Integer>();
         var upCap = new ArrayList<Integer>();
@@ -85,13 +109,17 @@ public final class BanquetConstructionCommand implements PhaseCommand<BanquetSch
         for (var i = 0; i < taskCount; i++) {
             successors.add(new ArrayList<>());
         }
+        var dependencyIndex = 0;
         for (var dependency : solution.getDependencyList()) {
             var from = indexById.get(dependency.predecessorId());
             var to = indexById.get(dependency.successorId());
-            var anchorOffset = dependency.predecessorAnchor() == DependencyAnchor.END ? durations[from] : 0;
+            var followsDuration = dependency.predecessorAnchor() == DependencyAnchor.END;
+            var anchorOffset = followsDuration ? durations[from] : 0;
             lowFrom.add(from);
             lowTo.add(to);
             lowOffset.add(anchorOffset + dependency.minimumDelay());
+            depBaseOffset.add(dependency.minimumDelay());
+            depFollowsDuration[dependencyIndex++] = followsDuration;
             if (dependency.maximumDelay() != Integer.MAX_VALUE) {
                 upFrom.add(from);
                 upTo.add(to);
@@ -104,6 +132,7 @@ public final class BanquetConstructionCommand implements PhaseCommand<BanquetSch
         var random = new Random(0L);
         var jobChains = GifflerThompson.jobChains(solution);
         var bestStarts = new int[taskCount];
+        var bestResources = resources.clone();
         var bestMakespan = Integer.MAX_VALUE;
         var improvementCount = 0;
         if (jobChains != null) {
@@ -113,8 +142,9 @@ public final class BanquetConstructionCommand implements PhaseCommand<BanquetSch
             var globalBest = new AtomicInteger(Integer.MAX_VALUE);
             var improvementCounter = new AtomicInteger();
             var logLock = new Object();
-            var storedBestMakespan = new int[] {Integer.MAX_VALUE};
+            var storedBestMakespan = new int[] { Integer.MAX_VALUE };
             var storedBestStarts = new int[taskCount];
+            var storedBestResources = new int[taskCount];
             var workers = new ArrayList<Thread>(workerCount);
             for (var workerIndex = 0; workerIndex < workerCount; workerIndex++) {
                 var index = workerIndex;
@@ -122,12 +152,20 @@ public final class BanquetConstructionCommand implements PhaseCommand<BanquetSch
                 workers.add(new Thread(() -> {
                     var workerRandom = new Random(0x9E3779B97F4A7C15L * (index + 1));
                     for (var restart = index; !terminated.get(); restart++) {
+                        // The first restart keeps the initial routing; later restarts diversify a flexible routing.
+                        var restartResources = restart == index || !flexibleRouting
+                                ? resources
+                                : randomAssignment(taskCount, resourceCount, candidateResources, candidateDurations,
+                                        workerRandom);
+                        var restartDurations = durationsForAssignment(taskCount, restartResources, candidateResources,
+                                candidateDurations);
                         // Restart from a fresh Giffler-Thompson schedule with the next priority rule.
-                        var seedOrders = GifflerThompson.orders(jobChains, resourceCount, resources, durations,
-                                workerRandom, RESTART_RULES[restart % RESTART_RULES.length]);
-                        var outcome = CriticalPathTabuSearch.search(seedOrders, taskCount, resourceCount, durations,
-                                resources, lowFrom, lowTo, lowOffset, tabuIterations, workerRandom, terminated::get,
-                                makespan -> {
+                        var seedOrders = GifflerThompson.orders(jobChains, resourceCount, restartResources,
+                                restartDurations, workerRandom, RESTART_RULES[restart % RESTART_RULES.length]);
+                        var outcome = CriticalPathTabuSearch.search(seedOrders, taskCount, resourceCount,
+                                restartDurations, restartResources, candidateResources, candidateDurations, lowFrom,
+                                lowTo, depBaseOffset, depFollowsDuration, tabuIterations, workerRandom,
+                                terminated::get, makespan -> {
                                     if (makespan < globalBest.get()) {
                                         synchronized (logLock) {
                                             if (makespan < globalBest.get()) {
@@ -142,6 +180,7 @@ public final class BanquetConstructionCommand implements PhaseCommand<BanquetSch
                                 if (outcome.makespan() <= storedBestMakespan[0]) {
                                     storedBestMakespan[0] = outcome.makespan();
                                     System.arraycopy(outcome.starts(), 0, storedBestStarts, 0, taskCount);
+                                    System.arraycopy(outcome.resources(), 0, storedBestResources, 0, taskCount);
                                 }
                             }
                         }
@@ -170,6 +209,7 @@ public final class BanquetConstructionCommand implements PhaseCommand<BanquetSch
             improvementCount = improvementCounter.get();
             if (bestMakespan != Integer.MAX_VALUE) {
                 bestStarts = storedBestStarts;
+                bestResources = storedBestResources;
             }
         } else {
             List<List<Integer>> currentOrders = null;
@@ -260,13 +300,21 @@ public final class BanquetConstructionCommand implements PhaseCommand<BanquetSch
             throw new IllegalStateException("No feasible resource order found.");
         }
 
-        var variableMetaModel = context.getSolutionMetaModel()
-                .genuineEntity(CookingTask.class)
-                .basicVariable("startMinute", Integer.class);
+        var taskMetaModel = context.getSolutionMetaModel()
+                .genuineEntity(CookingTask.class);
+        var startMinuteVariableMetaModel = taskMetaModel.basicVariable("startMinute", Integer.class);
+        var resourceVariableMetaModel = taskMetaModel.basicVariable("resource", KitchenResource.class);
+        var resourceByIndex = new KitchenResource[resourceCount];
+        for (var entry : resourceById.entrySet()) {
+            resourceByIndex[entry.getValue()] = entry.getKey();
+        }
         var moves = new ArrayList<Move<BanquetSchedule>>();
         for (var i = 0; i < taskCount; i++) {
             if (!Integer.valueOf(bestStarts[i]).equals(tasks.get(i).getStartMinute())) {
-                moves.add(Moves.change(variableMetaModel, tasks.get(i), bestStarts[i]));
+                moves.add(Moves.change(startMinuteVariableMetaModel, tasks.get(i), bestStarts[i]));
+            }
+            if (bestResources[i] != resources[i]) {
+                moves.add(Moves.change(resourceVariableMetaModel, tasks.get(i), resourceByIndex[bestResources[i]]));
             }
         }
         context.execute(Moves.compose(moves));
@@ -283,6 +331,81 @@ public final class BanquetConstructionCommand implements PhaseCommand<BanquetSch
         var temp = order.get(i);
         order.set(i, order.get(j));
         order.set(j, temp);
+    }
+
+    private static int[] durationsForAssignment(int taskCount, int[] resources, int[][] candidateResources,
+            int[][] candidateDurations) {
+        var durations = new int[taskCount];
+        for (var task = 0; task < taskCount; task++) {
+            durations[task] = durationFor(task, resources[task], candidateResources, candidateDurations);
+        }
+        return durations;
+    }
+
+    private static int durationFor(int task, int resource, int[][] candidateResources, int[][] candidateDurations) {
+        var candidates = candidateResources[task];
+        for (var c = 0; c < candidates.length; c++) {
+            if (candidates[c] == resource) {
+                return candidateDurations[task][c];
+            }
+        }
+        throw new IllegalArgumentException(
+                "The resource (%d) of task (%d) is not one of its candidate resources."
+                        .formatted(resource, task));
+    }
+
+    private static int minimumDuration(int task, int[][] candidateResources, int[][] candidateDurations) {
+        var minimum = Integer.MAX_VALUE;
+        var candidates = candidateResources[task];
+        for (var c = 0; c < candidates.length; c++) {
+            minimum = Math.min(minimum, candidateDurations[task][c]);
+        }
+        return minimum;
+    }
+
+    private static int[] randomAssignment(int taskCount, int resourceCount, int[][] candidateResources,
+            int[][] candidateDurations, Random random) {
+        var assignment = new int[taskCount];
+        var loads = new int[resourceCount];
+        var flexibleTasks = new ArrayList<Integer>();
+        for (var task = 0; task < taskCount; task++) {
+            var candidates = candidateResources[task];
+            if (candidates.length == 1) {
+                assignment[task] = candidates[0];
+                loads[candidates[0]] += candidateDurations[task][0];
+            } else {
+                flexibleTasks.add(task);
+            }
+        }
+        Collections.shuffle(flexibleTasks, random);
+        flexibleTasks.sort(Comparator
+                .comparingInt((Integer task) -> minimumDuration(task, candidateResources, candidateDurations))
+                .reversed());
+        for (var task : flexibleTasks) {
+            var candidates = candidateResources[task];
+            var minimumDuration = minimumDuration(task, candidateResources, candidateDurations);
+            var minimumCompletion = Integer.MAX_VALUE;
+            for (var candidate : candidates) {
+                minimumCompletion = Math.min(minimumCompletion,
+                        loads[candidate] + durationFor(task, candidate, candidateResources, candidateDurations));
+            }
+            var threshold = minimumCompletion + minimumDuration;
+            var chosen = candidates[0];
+            var optionCount = 0;
+            for (var candidate : candidates) {
+                var completion = loads[candidate]
+                        + durationFor(task, candidate, candidateResources, candidateDurations);
+                if (completion <= threshold) {
+                    optionCount++;
+                    if (random.nextInt(optionCount) == 0) {
+                        chosen = candidate;
+                    }
+                }
+            }
+            assignment[task] = chosen;
+            loads[chosen] += durationFor(task, chosen, candidateResources, candidateDurations);
+        }
+        return assignment;
     }
 
     private static List<List<Integer>> randomOrders(int taskCount, int resourceCount, int[] resources,
@@ -331,15 +454,15 @@ public final class BanquetConstructionCommand implements PhaseCommand<BanquetSch
         for (var order : orders) {
             for (var k = 1; k < order.size(); k++) {
                 var prev = order.get(k - 1);
-                lowerEdges.add(new int[] {prev, order.get(k), durations[prev]});
+                lowerEdges.add(new int[] { prev, order.get(k), durations[prev] });
             }
         }
         for (var e = 0; e < lowFrom.size(); e++) {
-            lowerEdges.add(new int[] {lowFrom.get(e), lowTo.get(e), lowOffset.get(e)});
+            lowerEdges.add(new int[] { lowFrom.get(e), lowTo.get(e), lowOffset.get(e) });
         }
         var upperEdges = new ArrayList<int[]>();
         for (var e = 0; e < upFrom.size(); e++) {
-            upperEdges.add(new int[] {upFrom.get(e), upTo.get(e), upCap.get(e)});
+            upperEdges.add(new int[] { upFrom.get(e), upTo.get(e), upCap.get(e) });
         }
 
         var lowerBound = new int[taskCount];

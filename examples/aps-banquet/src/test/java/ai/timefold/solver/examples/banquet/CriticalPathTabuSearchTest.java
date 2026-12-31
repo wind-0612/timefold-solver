@@ -95,10 +95,64 @@ class CriticalPathTabuSearchTest {
     }
 
     @Test
+    void reassignsTaskToAlternativeMachine() {
+        // Two independent tasks compete for machine 0; moving one task to machine 1 halves the makespan.
+        var durations = new int[] { 10, 10 };
+        var resources = new int[] { 0, 0 };
+        var candidateResources = new int[][] { { 0, 1 }, { 0, 1 } };
+        var candidateDurations = new int[][] { { 10, 10 }, { 10, 10 } };
+        var orders = new ArrayList<List<Integer>>();
+        orders.add(new ArrayList<>(List.of(0, 1)));
+        orders.add(new ArrayList<>());
+
+        var outcome = CriticalPathTabuSearch.search(orders, 2, 2, durations, resources, candidateResources,
+                candidateDurations, List.of(), List.of(), List.of(), 200, new Random(42L), () -> false, null);
+
+        assertThat(outcome).isNotNull();
+        assertThat(outcome.makespan()).isEqualTo(10);
+        assertThat(outcome.resources()[0] + outcome.resources()[1]).isEqualTo(1);
+    }
+
+    @Test
+    void reassignmentUsesMachineDependentDuration() {
+        // Task 0 runs 10 minutes on machine 0 and 2 minutes on machine 1; task 1 needs 3 minutes on machine 0.
+        var durations = new int[] { 10, 3 };
+        var resources = new int[] { 0, 0 };
+        var candidateResources = new int[][] { { 0, 1 }, { 0 } };
+        var candidateDurations = new int[][] { { 10, 2 }, { 3 } };
+        var orders = new ArrayList<List<Integer>>();
+        orders.add(new ArrayList<>(List.of(0, 1)));
+        orders.add(new ArrayList<>());
+
+        var outcome = CriticalPathTabuSearch.search(orders, 2, 2, durations, resources, candidateResources,
+                candidateDurations, List.of(), List.of(), List.of(), 200, new Random(42L), () -> false, null);
+
+        assertThat(outcome).isNotNull();
+        assertThat(outcome.makespan()).isEqualTo(3);
+        assertThat(outcome.resources()).containsExactly(1, 0);
+    }
+
+    @Test
+    void keepsFixedRoutingWithoutCandidateMachines() {
+        var durations = new int[] { 10, 10 };
+        var resources = new int[] { 0, 0 };
+        var orders = new ArrayList<List<Integer>>();
+        orders.add(new ArrayList<>(List.of(0, 1)));
+        orders.add(new ArrayList<>());
+
+        var outcome = CriticalPathTabuSearch.search(orders, 2, 2, durations, resources,
+                List.of(), List.of(), List.of(), 200, new Random(42L), () -> false, null);
+
+        assertThat(outcome).isNotNull();
+        assertThat(outcome.makespan()).isEqualTo(20);
+        assertThat(outcome.resources()).containsExactly(0, 0);
+    }
+
+    @Test
     void returnsNullForAnInfeasibleStartOrder() {
         // Job A: A1 -> A2, job B: B1 -> B2. Both orders make a cycle.
-        var durations = new int[] {2, 2, 2, 2};
-        var resources = new int[] {0, 1, 1, 0};
+        var durations = new int[] { 2, 2, 2, 2 };
+        var resources = new int[] { 0, 1, 1, 0 };
         var orders = new ArrayList<List<Integer>>();
         orders.add(new ArrayList<>(List.of(3, 0)));
         orders.add(new ArrayList<>(List.of(1, 2)));

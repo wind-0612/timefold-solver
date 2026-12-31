@@ -14,9 +14,17 @@ public final class BanquetConstraintProvider implements ConstraintProvider {
     public Constraint[] defineConstraints(ConstraintFactory constraintFactory) {
         return new Constraint[] {
                 resourceConflict(constraintFactory),
+                resourceEligibility(constraintFactory),
                 taskTiming(constraintFactory),
                 makespan(constraintFactory)
         };
+    }
+
+    static Constraint resourceEligibility(ConstraintFactory constraintFactory) {
+        return constraintFactory.forEach(CookingTask.class)
+                .filter(task -> !task.getCandidateResources().contains(task.getResource()))
+                .penalize(HardSoftScore.ONE_HARD)
+                .asConstraint("Resource eligibility");
     }
 
     static Constraint resourceConflict(ConstraintFactory constraintFactory) {
