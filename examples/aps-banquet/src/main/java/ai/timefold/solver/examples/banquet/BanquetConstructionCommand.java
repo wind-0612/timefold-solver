@@ -5,6 +5,8 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Random;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import ai.timefold.solver.core.api.solver.phase.PhaseCommand;
 import ai.timefold.solver.core.api.solver.phase.PhaseCommandContext;
@@ -106,26 +108,69 @@ public final class BanquetConstructionCommand implements PhaseCommand<BanquetSch
         var improvementCount = 0;
         if (jobChains != null) {
             var tabuIterations = 15000;
-            var globalBest = new int[] { bestMakespan };
-            var improvementCounter = new int[] { improvementCount };
-            // The solver phase termination bounds the restart loop.
-            for (var restart = 0; !context.isPhaseTerminated(); restart++) {
-                // Restart from a fresh Giffler-Thompson schedule with the next priority rule.
-                var seedOrders = GifflerThompson.orders(jobChains, resourceCount, resources, durations, random,
-                        RESTART_RULES[restart % RESTART_RULES.length]);
-                var outcome = CriticalPathTabuSearch.search(seedOrders, taskCount, resourceCount, durations, resources,
-                        lowFrom, lowTo, lowOffset, tabuIterations, random, context::isPhaseTerminated, makespan -> {
-                            if (makespan < globalBest[0]) {
-                                globalBest[0] = makespan;
-                                printImprovement(++improvementCounter[0], makespan);
+            var workerCount = Math.min(8, Runtime.getRuntime().availableProcessors());
+            var terminated = new AtomicBoolean(false);
+            var globalBest = new AtomicInteger(Integer.MAX_VALUE);
+            var improvementCounter = new AtomicInteger();
+            var logLock = new Object();
+            var storedBestMakespan = new int[] {Integer.MAX_VALUE};
+            var storedBestStarts = new int[taskCount];
+            var workers = new ArrayList<Thread>(workerCount);
+            for (var workerIndex = 0; workerIndex < workerCount; workerIndex++) {
+                var index = workerIndex;
+                // Each worker owns its random source and its tabu search workspace.
+                workers.add(new Thread(() -> {
+                    var workerRandom = new Random(0x9E3779B97F4A7C15L * (index + 1));
+                    for (var restart = index; !terminated.get(); restart++) {
+                        // Restart from a fresh Giffler-Thompson schedule with the next priority rule.
+                        var seedOrders = GifflerThompson.orders(jobChains, resourceCount, resources, durations,
+                                workerRandom, RESTART_RULES[restart % RESTART_RULES.length]);
+                        var outcome = CriticalPathTabuSearch.search(seedOrders, taskCount, resourceCount, durations,
+                                resources, lowFrom, lowTo, lowOffset, tabuIterations, workerRandom, terminated::get,
+                                makespan -> {
+                                    if (makespan < globalBest.get()) {
+                                        synchronized (logLock) {
+                                            if (makespan < globalBest.get()) {
+                                                globalBest.set(makespan);
+                                                printImprovement(improvementCounter.incrementAndGet(), makespan);
+                                            }
+                                        }
+                                    }
+                                });
+                        if (outcome != null) {
+                            synchronized (storedBestStarts) {
+                                if (outcome.makespan() <= storedBestMakespan[0]) {
+                                    storedBestMakespan[0] = outcome.makespan();
+                                    System.arraycopy(outcome.starts(), 0, storedBestStarts, 0, taskCount);
+                                }
                             }
-                        });
-                if (outcome != null && outcome.makespan() == globalBest[0]) {
-                    bestStarts = outcome.starts().clone();
+                        }
+                    }
+                }, "banquet-tabu-" + workerIndex));
+                workers.getLast().start();
+            }
+            // The solver thread polls the phase termination; the workers stop on the flag.
+            while (!context.isPhaseTerminated()) {
+                try {
+                    Thread.sleep(10L);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    break;
                 }
             }
-            bestMakespan = globalBest[0];
-            improvementCount = improvementCounter[0];
+            terminated.set(true);
+            for (var worker : workers) {
+                try {
+                    worker.join();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+            bestMakespan = storedBestMakespan[0];
+            improvementCount = improvementCounter.get();
+            if (bestMakespan != Integer.MAX_VALUE) {
+                bestStarts = storedBestStarts;
+            }
         } else {
             List<List<Integer>> currentOrders = null;
             int[] currentStarts = null;
