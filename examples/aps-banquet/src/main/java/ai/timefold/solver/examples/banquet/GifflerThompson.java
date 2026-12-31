@@ -1,0 +1,196 @@
+package ai.timefold.solver.examples.banquet;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Random;
+
+/**
+ * Giffler-Thompson active schedule generator for pure job shop instances.
+ * <p>
+ * It is applicable only when every dependency is a job precedence
+ * ({@code END} anchor, minimum delay 0, no maximum delay)
+ * and every task has at most one predecessor and one successor.
+ */
+final class GifflerThompson {
+
+    /** Priority rule used to select an operation from the conflict set. */
+    enum Rule {
+        /** Uniform random selection. */
+        RANDOM,
+        /** Shortest processing time first. */
+        SPT,
+        /** Longest processing time first. */
+        LPT,
+        /** Most work remaining first. */
+        MWKR,
+        /** Least work remaining first. */
+        LWKR,
+        /** Most operations remaining first. */
+        MOPNR,
+        /** Earliest earliest-start first. */
+        MIN_EST
+    }
+
+    private GifflerThompson() {
+    }
+
+    /**
+     * Returns the task chains of a pure job shop instance, indexed by position in the task list,
+     * or null when the instance is not a pure job shop.
+     */
+    static List<List<Integer>> jobChains(BanquetSchedule solution) {
+        var tasks = solution.getTaskList();
+        var taskCount = tasks.size();
+        var indexById = new HashMap<String, Integer>();
+        for (var i = 0; i < taskCount; i++) {
+            indexById.put(tasks.get(i).getId(), i);
+        }
+        var predecessor = new int[taskCount];
+        var successor = new int[taskCount];
+        Arrays.fill(predecessor, -1);
+        Arrays.fill(successor, -1);
+        for (var dependency : solution.getDependencyList()) {
+            if (dependency.predecessorAnchor() != DependencyAnchor.END
+                    || dependency.minimumDelay() != 0
+                    || dependency.maximumDelay() != Integer.MAX_VALUE) {
+                return null;
+            }
+            var from = indexById.get(dependency.predecessorId());
+            var to = indexById.get(dependency.successorId());
+            if (from == null || to == null || predecessor[to] != -1 || successor[from] != -1) {
+                return null;
+            }
+            predecessor[to] = from;
+            successor[from] = to;
+        }
+        var chains = new ArrayList<List<Integer>>();
+        var visited = new boolean[taskCount];
+        for (var i = 0; i < taskCount; i++) {
+            if (predecessor[i] != -1) {
+                continue;
+            }
+            var chain = new ArrayList<Integer>();
+            var current = i;
+            while (current != -1) {
+                if (visited[current]) {
+                    return null;
+                }
+                visited[current] = true;
+                chain.add(current);
+                current = successor[current];
+            }
+            chains.add(chain);
+        }
+        for (var i = 0; i < taskCount; i++) {
+            if (!visited[i]) {
+                // A cycle exists.
+                return null;
+            }
+        }
+        return chains;
+    }
+
+    /** Generates one active schedule as resource task orders with a uniform random conflict selection. */
+    static List<List<Integer>> orders(List<List<Integer>> jobs, int resourceCount, int[] resources, int[] durations,
+            Random random) {
+        return orders(jobs, resourceCount, resources, durations, random, Rule.RANDOM);
+    }
+
+    /** Generates one active schedule as resource task orders using the given priority rule. */
+    static List<List<Integer>> orders(List<List<Integer>> jobs, int resourceCount, int[] resources, int[] durations,
+            Random random, Rule rule) {
+        var jobCount = jobs.size();
+        var taskCount = 0;
+        var remainingWork = new int[jobCount];
+        var remainingOperations = new int[jobCount];
+        for (var j = 0; j < jobCount; j++) {
+            var job = jobs.get(j);
+            remainingOperations[j] = job.size();
+            for (var task : job) {
+                taskCount++;
+                remainingWork[j] += durations[task];
+            }
+        }
+        var nextIndex = new int[jobCount];
+        var jobReady = new int[jobCount];
+        var machineReady = new int[resourceCount];
+        var earliestStart = new int[jobCount];
+        var earliestCompletion = new int[jobCount];
+        var orders = new ArrayList<List<Integer>>(resourceCount);
+        for (var r = 0; r < resourceCount; r++) {
+            orders.add(new ArrayList<>());
+        }
+        var scheduled = 0;
+        var conflict = new ArrayList<Integer>();
+        while (scheduled < taskCount) {
+            var bestCompletion = Integer.MAX_VALUE;
+            var bestJob = -1;
+            for (var j = 0; j < jobCount; j++) {
+                if (nextIndex[j] >= jobs.get(j).size()) {
+                    continue;
+                }
+                var task = jobs.get(j).get(nextIndex[j]);
+                earliestStart[j] = Math.max(jobReady[j], machineReady[resources[task]]);
+                earliestCompletion[j] = earliestStart[j] + durations[task];
+                if (earliestCompletion[j] < bestCompletion) {
+                    bestCompletion = earliestCompletion[j];
+                    bestJob = j;
+                }
+            }
+            var conflictMachine = resources[jobs.get(bestJob).get(nextIndex[bestJob])];
+            conflict.clear();
+            for (var j = 0; j < jobCount; j++) {
+                if (nextIndex[j] >= jobs.get(j).size()) {
+                    continue;
+                }
+                var task = jobs.get(j).get(nextIndex[j]);
+                if (resources[task] == conflictMachine && earliestStart[j] < bestCompletion) {
+                    conflict.add(j);
+                }
+            }
+            var chosenJob = conflict.isEmpty() ? bestJob : select(jobs, conflict, nextIndex, durations, earliestStart,
+                    remainingWork, remainingOperations, random, rule);
+            var chosenTask = jobs.get(chosenJob).get(nextIndex[chosenJob]);
+            var start = earliestStart[chosenJob];
+            orders.get(conflictMachine).add(chosenTask);
+            jobReady[chosenJob] = start + durations[chosenTask];
+            machineReady[conflictMachine] = start + durations[chosenTask];
+            remainingWork[chosenJob] -= durations[chosenTask];
+            remainingOperations[chosenJob]--;
+            nextIndex[chosenJob]++;
+            scheduled++;
+        }
+        return orders;
+    }
+
+    private static int select(List<List<Integer>> jobs, List<Integer> conflict, int[] nextIndex, int[] durations,
+            int[] earliestStart, int[] remainingWork, int[] remainingOperations, Random random, Rule rule) {
+        if (rule == Rule.RANDOM || conflict.size() == 1) {
+            return conflict.get(random.nextInt(conflict.size()));
+        }
+        var selected = new ArrayList<Integer>();
+        var bestKey = Long.MAX_VALUE;
+        for (var job : conflict) {
+            var task = jobs.get(job).get(nextIndex[job]);
+            long key = switch (rule) {
+                case SPT -> durations[task];
+                case LPT -> -durations[task];
+                case MWKR -> -remainingWork[job];
+                case LWKR -> remainingWork[job];
+                case MOPNR -> -remainingOperations[job];
+                case MIN_EST -> earliestStart[job];
+                case RANDOM -> 0;
+            };
+            if (key < bestKey) {
+                bestKey = key;
+                selected.clear();
+                selected.add(job);
+            } else if (key == bestKey) {
+                selected.add(job);
+            }
+        }
+        return selected.get(random.nextInt(selected.size()));
+    }
+}

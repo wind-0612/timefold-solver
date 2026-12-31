@@ -62,6 +62,7 @@
     <module>build/ide-config</module>
     <module>build/build-parent</module>
     <module>core</module>
+    <module>examples/aps-banquet</module>
     <module>persistence</module>
     <module>spring-integration</module>
     <module>quarkus-integration</module>
