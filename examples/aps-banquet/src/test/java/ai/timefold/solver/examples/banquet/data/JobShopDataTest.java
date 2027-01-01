@@ -8,7 +8,7 @@ import java.time.Duration;
 import java.util.HashMap;
 import java.util.HashSet;
 
-import ai.timefold.solver.core.api.score.HardSoftScore;
+import ai.timefold.solver.core.api.score.HardMediumSoftScore;
 import ai.timefold.solver.core.api.score.stream.test.ConstraintVerifier;
 import ai.timefold.solver.examples.banquet.domain.BanquetSchedule;
 import ai.timefold.solver.examples.banquet.domain.CookingTask;
@@ -88,7 +88,7 @@ class JobShopDataTest {
         var score = constraintVerifier.verifyThat().givenSolution(problem)
                 .settingAllShadowVariables().getScore();
 
-        assertThat(score).isEqualTo(HardSoftScore.ofSoft(-55));
+        assertThat(score).isEqualTo(HardMediumSoftScore.ofSoft(-55));
         assertThat(problem.getMakespan()).isEqualTo(55);
     }
 
@@ -121,7 +121,7 @@ class JobShopDataTest {
         var solution = BanquetSolver.solve(problem, Duration.ofSeconds(2));
 
         // The known optimum of ft06 is 55.
-        assertThat(solution.getScore()).isEqualTo(HardSoftScore.ofSoft(-55));
+        assertThat(solution.getScore()).isEqualTo(HardMediumSoftScore.ofSoft(-55));
         assertThat(solution.getMakespan()).isEqualTo(55);
         assertThat(solution.getTaskList()).hasSize(36);
     }

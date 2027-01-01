@@ -24,6 +24,7 @@ public final class CookingTask {
     private KitchenResource resource;
     private List<KitchenResource> candidateResources;
     private int[] candidateDurations;
+    private ProductionOrder order;
     @ShadowVariable(supplierName = "updateDurationMinutes")
     private int durationMinutes;
 
@@ -170,6 +171,16 @@ public final class CookingTask {
     /** @param durationMinutes the computed processing time on the assigned resource. */
     public void setDurationMinutes(int durationMinutes) {
         this.durationMinutes = durationMinutes;
+    }
+
+    /** @return the order that owns this task, or null when the task has no delivery commitment. */
+    public ProductionOrder getOrder() {
+        return order;
+    }
+
+    /** @param order the order that owns this task, or null when the task has no delivery commitment. */
+    public void setOrder(ProductionOrder order) {
+        this.order = order;
     }
 
     /** @return the processing time of the assigned resource. */

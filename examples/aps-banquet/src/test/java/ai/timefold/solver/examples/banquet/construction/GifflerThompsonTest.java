@@ -6,7 +6,7 @@ import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.Random;
 
-import ai.timefold.solver.core.api.score.HardSoftScore;
+import ai.timefold.solver.core.api.score.HardMediumSoftScore;
 import ai.timefold.solver.core.api.score.stream.test.ConstraintVerifier;
 import ai.timefold.solver.examples.banquet.data.BanquetData;
 import ai.timefold.solver.examples.banquet.data.JobShopData;
@@ -90,7 +90,7 @@ class GifflerThompsonTest {
         var score = constraintVerifier.verifyThat().givenSolution(ft06)
                 .settingAllShadowVariables().getScore();
 
-        assertThat(score).isEqualTo(HardSoftScore.ofSoft(-makespan));
+        assertThat(score).isEqualTo(HardMediumSoftScore.ofSoft(-makespan));
         assertThat(ft06.getMakespan()).isEqualTo(makespan);
     }
 }

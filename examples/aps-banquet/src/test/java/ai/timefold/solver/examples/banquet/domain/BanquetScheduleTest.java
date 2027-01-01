@@ -6,7 +6,7 @@ import java.time.Duration;
 import java.util.HashMap;
 import java.util.HashSet;
 
-import ai.timefold.solver.core.api.score.HardSoftScore;
+import ai.timefold.solver.core.api.score.HardMediumSoftScore;
 import ai.timefold.solver.examples.banquet.data.BanquetData;
 import ai.timefold.solver.examples.banquet.solver.BanquetSolver;
 
@@ -18,7 +18,7 @@ class BanquetScheduleTest {
     void baseScheduleReachesOptimalMakespan() {
         var solution = BanquetSolver.solve(BanquetData.createBaseSchedule(), Duration.ofSeconds(2));
 
-        assertThat(solution.getScore()).isEqualTo(HardSoftScore.ofSoft(-43));
+        assertThat(solution.getScore()).isEqualTo(HardMediumSoftScore.ofSoft(-43));
         assertThat(solution.getMakespan()).isEqualTo(43);
         assertThat(solution.getTaskList()).hasSize(19);
     }
@@ -27,7 +27,7 @@ class BanquetScheduleTest {
     void rushOrderReachesOptimalMakespan() {
         var solution = BanquetSolver.solve(BanquetData.createRushOrderSchedule(), Duration.ofSeconds(2));
 
-        assertThat(solution.getScore()).isEqualTo(HardSoftScore.ofSoft(-53));
+        assertThat(solution.getScore()).isEqualTo(HardMediumSoftScore.ofSoft(-53));
         assertThat(solution.getMakespan()).isEqualTo(53);
         assertThat(solution.getTaskList()).hasSize(22);
     }

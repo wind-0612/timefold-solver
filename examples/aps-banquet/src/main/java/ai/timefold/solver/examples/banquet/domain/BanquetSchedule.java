@@ -1,5 +1,6 @@
 package ai.timefold.solver.examples.banquet.domain;
 
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 
@@ -8,7 +9,7 @@ import ai.timefold.solver.core.api.domain.solution.PlanningScore;
 import ai.timefold.solver.core.api.domain.solution.PlanningSolution;
 import ai.timefold.solver.core.api.domain.solution.ProblemFactCollectionProperty;
 import ai.timefold.solver.core.api.domain.valuerange.ValueRangeProvider;
-import ai.timefold.solver.core.api.score.HardSoftScore;
+import ai.timefold.solver.core.api.score.HardMediumSoftScore;
 
 /** A finite-capacity cooking plan for the APS banquet model. */
 @PlanningSolution
@@ -25,7 +26,7 @@ public final class BanquetSchedule {
     private List<Integer> startMinuteList;
 
     @PlanningScore
-    private HardSoftScore score;
+    private HardMediumSoftScore score;
 
     /** Required for planning cloning. */
     public BanquetSchedule() {
@@ -69,12 +70,12 @@ public final class BanquetSchedule {
     }
 
     /** @return the planning score. */
-    public HardSoftScore getScore() {
+    public HardMediumSoftScore getScore() {
         return score;
     }
 
     /** @param score the new planning score. */
-    public void setScore(HardSoftScore score) {
+    public void setScore(HardMediumSoftScore score) {
         this.score = score;
     }
 
@@ -87,5 +88,43 @@ public final class BanquetSchedule {
             }
         }
         return makespan;
+    }
+
+    /** @return the distinct orders of the tasks, in first-seen order. */
+    @ProblemFactCollectionProperty
+    public List<ProductionOrder> getOrderList() {
+        var orders = new LinkedHashSet<ProductionOrder>();
+        for (var task : taskList) {
+            if (task.getOrder() != null) {
+                orders.add(task.getOrder());
+            }
+        }
+        return List.copyOf(orders);
+    }
+
+    /** @return one delivery record per order with assigned tasks, sorted by order id. */
+    public List<OrderDelivery> getOrderDeliveries() {
+        var completions = new HashMap<ProductionOrder, Integer>();
+        for (var task : taskList) {
+            var order = task.getOrder();
+            if (order == null || task.getEndMinute() == null) {
+                continue;
+            }
+            completions.merge(order, task.getEndMinute(), Math::max);
+        }
+        return completions.entrySet().stream()
+                .map(entry -> new OrderDelivery(entry.getKey(), entry.getValue(),
+                        entry.getKey().tardinessMinutes(entry.getValue())))
+                .sorted((first, second) -> first.order().id().compareTo(second.order().id()))
+                .toList();
+    }
+
+    /** @return the total late minutes over all orders, or zero when every order is on time. */
+    public int getTotalTardinessMinutes() {
+        var total = 0;
+        for (var delivery : getOrderDeliveries()) {
+            total += delivery.tardinessMinutes();
+        }
+        return total;
     }
 }

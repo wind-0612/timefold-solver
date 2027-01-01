@@ -1,6 +1,6 @@
 package ai.timefold.solver.examples.banquet.solver;
 
-import ai.timefold.solver.core.api.score.HardSoftScore;
+import ai.timefold.solver.core.api.score.HardMediumSoftScore;
 import ai.timefold.solver.core.api.score.stream.Constraint;
 import ai.timefold.solver.core.api.score.stream.ConstraintCollectors;
 import ai.timefold.solver.core.api.score.stream.ConstraintFactory;
@@ -9,7 +9,10 @@ import ai.timefold.solver.core.api.score.stream.Joiners;
 import ai.timefold.solver.examples.banquet.domain.CookingTask;
 import ai.timefold.solver.examples.banquet.domain.TaskDependency;
 
-/** Hard constraints for resources and timing; soft constraint for makespan. */
+/**
+ * Hard constraints for resources and timing, a medium constraint for delivery due dates,
+ * and a soft constraint for makespan.
+ */
 public final class BanquetConstraintProvider implements ConstraintProvider {
 
     @Override
@@ -18,6 +21,7 @@ public final class BanquetConstraintProvider implements ConstraintProvider {
                 resourceConflict(constraintFactory),
                 resourceEligibility(constraintFactory),
                 taskTiming(constraintFactory),
+                orderTardiness(constraintFactory),
                 makespan(constraintFactory)
         };
     }
@@ -25,7 +29,7 @@ public final class BanquetConstraintProvider implements ConstraintProvider {
     static Constraint resourceEligibility(ConstraintFactory constraintFactory) {
         return constraintFactory.forEach(CookingTask.class)
                 .filter(task -> !task.getCandidateResources().contains(task.getResource()))
-                .penalize(HardSoftScore.ONE_HARD)
+                .penalize(HardMediumSoftScore.ONE_HARD)
                 .asConstraint("Resource eligibility");
     }
 
@@ -33,7 +37,7 @@ public final class BanquetConstraintProvider implements ConstraintProvider {
         return constraintFactory.forEachUniquePair(CookingTask.class,
                 Joiners.equal(CookingTask::getResource))
                 .filter((first, second) -> CookingTask.overlapMinutes(first, second) > 0)
-                .penalize(HardSoftScore.ONE_HARD, CookingTask::overlapMinutes)
+                .penalize(HardMediumSoftScore.ONE_HARD, CookingTask::overlapMinutes)
                 .asConstraint("Resource conflict");
     }
 
@@ -44,15 +48,25 @@ public final class BanquetConstraintProvider implements ConstraintProvider {
                 .join(CookingTask.class,
                         Joiners.equal((dependency, predecessor) -> dependency.successorId(), CookingTask::getId))
                 .filter((dependency, predecessor, successor) -> dependency.violationMinutes(predecessor, successor) > 0)
-                .penalize(HardSoftScore.ONE_HARD, TaskDependency::violationMinutes)
+                .penalize(HardMediumSoftScore.ONE_HARD, TaskDependency::violationMinutes)
                 .asConstraint("Task timing");
+    }
+
+    static Constraint orderTardiness(ConstraintFactory constraintFactory) {
+        return constraintFactory.forEach(CookingTask.class)
+                .filter(task -> task.getOrder() != null && task.getStartMinute() != null)
+                .groupBy(CookingTask::getOrder, ConstraintCollectors.max(CookingTask::getEndMinute))
+                .filter((order, completion) -> completion > order.dueMinute())
+                .penalize(HardMediumSoftScore.ONE_MEDIUM,
+                        (order, completion) -> (completion - order.dueMinute()) * order.weight())
+                .asConstraint("Order tardiness");
     }
 
     static Constraint makespan(ConstraintFactory constraintFactory) {
         return constraintFactory.forEach(CookingTask.class)
                 .filter(task -> task.getStartMinute() != null)
                 .groupBy(ConstraintCollectors.max(CookingTask::getEndMinute))
-                .penalize(HardSoftScore.ONE_SOFT, makespan -> makespan)
+                .penalize(HardMediumSoftScore.ONE_SOFT, makespan -> makespan)
                 .asConstraint("Makespan");
     }
 }

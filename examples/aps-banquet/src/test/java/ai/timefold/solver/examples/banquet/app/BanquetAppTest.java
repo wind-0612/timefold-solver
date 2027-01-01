@@ -8,7 +8,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.stream.IntStream;
 
-import ai.timefold.solver.core.api.score.HardSoftScore;
+import ai.timefold.solver.core.api.score.HardMediumSoftScore;
 import ai.timefold.solver.examples.banquet.domain.BanquetSchedule;
 import ai.timefold.solver.examples.banquet.domain.CookingTask;
 import ai.timefold.solver.examples.banquet.domain.KitchenResource;
@@ -23,7 +23,7 @@ class BanquetAppTest {
                 List.of(new CookingTask("J1-O1", "作业 J1", "工序 1", KitchenResource.of("M0"), 3, 0),
                         new CookingTask("J2-O1", "作业 J2", "工序 1", KitchenResource.of("M0"), 4, 5)),
                 List.of(), IntStream.rangeClosed(0, 9).boxed().toList());
-        schedule.setScore(HardSoftScore.ofSoft(-9));
+        schedule.setScore(HardMediumSoftScore.ofSoft(-9));
         var output = new ByteArrayOutputStream();
         var originalOut = System.out;
         try {

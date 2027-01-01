@@ -7,6 +7,7 @@ import ai.timefold.solver.examples.banquet.domain.BanquetSchedule;
 import ai.timefold.solver.examples.banquet.domain.CookingTask;
 import ai.timefold.solver.examples.banquet.domain.DependencyAnchor;
 import ai.timefold.solver.examples.banquet.domain.KitchenResource;
+import ai.timefold.solver.examples.banquet.domain.ProductionOrder;
 import ai.timefold.solver.examples.banquet.domain.TaskDependency;
 
 import org.junit.jupiter.api.Test;
@@ -135,5 +136,49 @@ class BanquetConstraintProviderTest {
         constraintVerifier.verifyThat((provider, factory) -> BanquetConstraintProvider.makespan(factory))
                 .given(first, second)
                 .penalizesBy(15);
+    }
+
+    @Test
+    void orderTardinessPenalizesWeightedLateCompletion() {
+        var order = new ProductionOrder("ORDER-B", "糖醋里脊", 40, 2);
+        var stir = new CookingTask("B-stir", "糖醋里脊", "炒里脊", KitchenResource.WOK, 5, 38);
+        stir.setOrder(order);
+
+        constraintVerifier.verifyThat((provider, factory) -> BanquetConstraintProvider.orderTardiness(factory))
+                .given(stir)
+                .penalizesBy(6);
+    }
+
+    @Test
+    void orderTardinessIgnoresOnTimeCompletion() {
+        var order = new ProductionOrder("ORDER-B", "糖醋里脊", 50, 2);
+        var stir = new CookingTask("B-stir", "糖醋里脊", "炒里脊", KitchenResource.WOK, 5, 38);
+        stir.setOrder(order);
+
+        constraintVerifier.verifyThat((provider, factory) -> BanquetConstraintProvider.orderTardiness(factory))
+                .given(stir)
+                .penalizesBy(0);
+    }
+
+    @Test
+    void orderTardinessUsesLatestTaskCompletionPerOrder() {
+        var order = new ProductionOrder("ORDER-C", "西湖醋鱼", 30, 1);
+        var fry = new CookingTask("C-fry", "西湖醋鱼", "煎鱼", KitchenResource.FRYER, 5, 10);
+        var steam = new CookingTask("C-steam", "西湖醋鱼", "蒸鱼", KitchenResource.STEAMER, 10, 25);
+        fry.setOrder(order);
+        steam.setOrder(order);
+
+        constraintVerifier.verifyThat((provider, factory) -> BanquetConstraintProvider.orderTardiness(factory))
+                .given(fry, steam)
+                .penalizesBy(5);
+    }
+
+    @Test
+    void orderTardinessIgnoresTasksWithoutOrder() {
+        var task = new CookingTask("J1-O1", "作业 J1", "工序 1", KitchenResource.of("M1"), 5, 40);
+
+        constraintVerifier.verifyThat((provider, factory) -> BanquetConstraintProvider.orderTardiness(factory))
+                .given(task)
+                .penalizesBy(0);
     }
 }

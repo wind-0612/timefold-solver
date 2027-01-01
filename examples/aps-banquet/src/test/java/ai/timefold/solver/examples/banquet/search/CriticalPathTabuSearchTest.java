@@ -9,7 +9,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Random;
 
-import ai.timefold.solver.core.api.score.HardSoftScore;
+import ai.timefold.solver.core.api.score.HardMediumSoftScore;
 import ai.timefold.solver.core.api.score.stream.test.ConstraintVerifier;
 import ai.timefold.solver.examples.banquet.construction.GifflerThompson;
 import ai.timefold.solver.examples.banquet.construction.OrderEvaluator;
@@ -63,7 +63,7 @@ class CriticalPathTabuSearchTest {
                 BanquetSchedule.class, CookingTask.class);
         var score = constraintVerifier.verifyThat().givenSolution(ft06)
                 .settingAllShadowVariables().getScore();
-        assertThat(score).isEqualTo(HardSoftScore.ofSoft(-makespan));
+        assertThat(score).isEqualTo(HardMediumSoftScore.ofSoft(-makespan));
     }
 
     @Test

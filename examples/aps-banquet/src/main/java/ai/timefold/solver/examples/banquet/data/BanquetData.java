@@ -1,6 +1,7 @@
 package ai.timefold.solver.examples.banquet.data;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 
 import ai.timefold.solver.examples.banquet.common.StartTimes;
@@ -8,6 +9,7 @@ import ai.timefold.solver.examples.banquet.domain.BanquetSchedule;
 import ai.timefold.solver.examples.banquet.domain.CookingTask;
 import ai.timefold.solver.examples.banquet.domain.DependencyAnchor;
 import ai.timefold.solver.examples.banquet.domain.KitchenResource;
+import ai.timefold.solver.examples.banquet.domain.ProductionOrder;
 import ai.timefold.solver.examples.banquet.domain.TaskDependency;
 
 /** Built-in banquet recipe data sets for the base plan and the rush-order plan. */
@@ -83,7 +85,24 @@ public final class BanquetData {
             addDependency(dependencyList, "G-fry-soup", "G-fry", DependencyAnchor.END, "G-soup", 0, 10);
         }
 
+        attachOrders(taskList);
         return new BanquetSchedule(taskList, dependencyList, StartTimes.upTo(MAX_START_MINUTE));
+    }
+
+    /**
+     * Every dish gets an order with a loose deadline of the full planning horizon,
+     * so the delivery report shows one line per dish without changing the makespan outcome.
+     *
+     * @param taskList the task list to attach orders to
+     */
+    private static void attachOrders(List<CookingTask> taskList) {
+        var orderByDishName = new HashMap<String, ProductionOrder>();
+        for (var task : taskList) {
+            var dishName = task.getDishName();
+            var order = orderByDishName.computeIfAbsent(dishName,
+                    name -> new ProductionOrder("ORDER-" + name, name, MAX_START_MINUTE, 1));
+            task.setOrder(order);
+        }
     }
 
     private static void addTask(List<CookingTask> taskList, String id, String dishName, String operationName,

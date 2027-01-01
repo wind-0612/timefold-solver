@@ -54,6 +54,23 @@ final class BanquetApp {
                             formatMinute(task.getStartMinute()), formatMinute(task.getEndMinute()),
                             task.getDishName(), task.getOperationName(), task.getId()));
         }
+        printDeliveries(solution);
+    }
+
+    private static void printDeliveries(BanquetSchedule solution) {
+        var deliveries = solution.getOrderDeliveries();
+        if (deliveries.isEmpty()) {
+            return;
+        }
+        var onTimeCount = deliveries.stream().filter(delivery -> delivery.tardinessMinutes() == 0).count();
+        System.out.printf("%n[交付]%n");
+        for (var delivery : deliveries) {
+            var status = delivery.tardinessMinutes() == 0 ? "准时"
+                    : "逾期 %d 分钟".formatted(delivery.tardinessMinutes());
+            System.out.printf("%-8s 完成 %s，%s%n", delivery.order().displayName(),
+                    formatMinute(delivery.completionMinute()), status);
+        }
+        System.out.printf("准时率：%d/%d。%n", onTimeCount, deliveries.size());
     }
 
     private static String formatMinute(int minute) {
