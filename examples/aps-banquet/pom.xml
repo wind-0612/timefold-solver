@@ -46,7 +46,7 @@
                 <groupId>org.codehaus.mojo</groupId>
                 <artifactId>exec-maven-plugin</artifactId>
                 <configuration>
-                    <mainClass>ai.timefold.solver.examples.banquet.BanquetApp</mainClass>
+                    <mainClass>ai.timefold.solver.examples.banquet.app.BanquetCli</mainClass>
                 </configuration>
             </plugin>
         </plugins>
