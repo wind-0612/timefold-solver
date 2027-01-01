@@ -69,7 +69,11 @@ final class JobShopConstruction {
                             model.candidateResources, model.candidateDurations);
                     // Restart from a fresh Giffler-Thompson schedule with the next priority rule.
                     var seedOrders = GifflerThompson.orders(jobChains, resourceCount, restartResources,
-                            restartDurations, workerRandom, RESTART_RULES[restart % RESTART_RULES.length]);
+                            restartDurations, workerRandom, RESTART_RULES[restart % RESTART_RULES.length],
+                            model.timeGrids);
+                    if (seedOrders == null) {
+                        continue;
+                    }
                     var outcome = CriticalPathTabuSearch.search(seedOrders, taskCount, resourceCount,
                             restartDurations, restartResources, model.candidateResources, model.candidateDurations,
                             model.lowFrom, model.lowTo, model.dependencyBaseOffset, model.dependencyFollowsDuration,
@@ -82,7 +86,7 @@ final class JobShopConstruction {
                                         }
                                     }
                                 }
-                            });
+                            }, model.timeGrids);
                     if (outcome != null) {
                         synchronized (storedBestStarts) {
                             if (outcome.makespan() <= storedBestMakespan[0]) {

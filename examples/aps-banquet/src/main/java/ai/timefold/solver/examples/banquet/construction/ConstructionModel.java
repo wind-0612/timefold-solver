@@ -1,9 +1,11 @@
 package ai.timefold.solver.examples.banquet.construction;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 
+import ai.timefold.solver.examples.banquet.common.TimeGrid;
 import ai.timefold.solver.examples.banquet.domain.BanquetSchedule;
 import ai.timefold.solver.examples.banquet.domain.DependencyAnchor;
 import ai.timefold.solver.examples.banquet.domain.KitchenResource;
@@ -37,6 +39,7 @@ final class ConstructionModel {
     final int[] predecessorCount;
     final List<List<Integer>> successors = new ArrayList<>();
     private final List<KitchenResource> resourceByIndex;
+    final TimeGrid[] timeGrids;
     final List<List<Integer>> jobChains;
 
     private ConstructionModel(BanquetSchedule solution) {
@@ -109,6 +112,14 @@ final class ConstructionModel {
             resourcesByIndex[entry.getValue()] = entry.getKey();
         }
         resourceByIndex = List.of(resourcesByIndex);
+        var gridByResource = new HashMap<KitchenResource, TimeGrid>();
+        for (var calendar : solution.getCalendarList()) {
+            gridByResource.put(calendar.resource(), calendar.timeGrid());
+        }
+        timeGrids = new TimeGrid[resourceCount];
+        for (var i = 0; i < resourceCount; i++) {
+            timeGrids[i] = gridByResource.getOrDefault(resourcesByIndex[i], TimeGrid.ALL_DAY);
+        }
         jobChains = GifflerThompson.jobChains(solution);
     }
 

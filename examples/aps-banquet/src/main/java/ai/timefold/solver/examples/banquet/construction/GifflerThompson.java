@@ -6,6 +6,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Random;
 
+import ai.timefold.solver.examples.banquet.common.TimeGrid;
 import ai.timefold.solver.examples.banquet.domain.BanquetSchedule;
 import ai.timefold.solver.examples.banquet.domain.DependencyAnchor;
 
@@ -126,6 +127,23 @@ public final class GifflerThompson {
      */
     public static List<List<Integer>> orders(List<List<Integer>> jobs, int resourceCount, int[] resources,
             int[] durations, Random random, Rule rule) {
+        return orders(jobs, resourceCount, resources, durations, random, rule, null);
+    }
+
+    /**
+     * Generates one active schedule as resource task orders using the given priority rule and resource calendars.
+     *
+     * @param jobs the task chains per job
+     * @param resourceCount the number of resources
+     * @param resources the resource index per task
+     * @param durations the duration per task
+     * @param random the random source
+     * @param rule the priority rule for conflict selection
+     * @param timeGrids the working windows per resource, or null for a 24x7 calendar
+     * @return the task order per resource, or null when no operation fits a working window
+     */
+    public static List<List<Integer>> orders(List<List<Integer>> jobs, int resourceCount, int[] resources,
+            int[] durations, Random random, Rule rule, TimeGrid[] timeGrids) {
         var jobCount = jobs.size();
         var taskCount = 0;
         var remainingWork = new int[jobCount];
@@ -157,12 +175,18 @@ public final class GifflerThompson {
                     continue;
                 }
                 var task = jobs.get(j).get(nextIndex[j]);
-                earliestStart[j] = Math.max(jobReady[j], machineReady[resources[task]]);
-                earliestCompletion[j] = earliestStart[j] + durations[task];
+                var machine = resources[task];
+                var ready = Math.max(jobReady[j], machineReady[machine]);
+                earliestStart[j] = timeGrids == null ? ready : timeGrids[machine].nextStart(ready, durations[task]);
+                earliestCompletion[j] = earliestStart[j] < 0 ? Integer.MAX_VALUE
+                        : earliestStart[j] + durations[task];
                 if (earliestCompletion[j] < bestCompletion) {
                     bestCompletion = earliestCompletion[j];
                     bestJob = j;
                 }
+            }
+            if (bestJob < 0) {
+                return null;
             }
             var conflictMachine = resources[jobs.get(bestJob).get(nextIndex[bestJob])];
             conflict.clear();

@@ -20,7 +20,7 @@ final class ConstructionReporter {
      */
     void improvement(int count, int makespan) {
         if (enabled) {
-            System.out.printf("%s构造改进 #%d：0hard/-%dsoft，总工期 %d 分钟%n", prefix, count, makespan, makespan);
+            System.out.printf("%s构造改进 #%d：总工期 %d 分钟%n", prefix, count, makespan);
         }
     }
 
@@ -30,7 +30,7 @@ final class ConstructionReporter {
      */
     void finished(int count, int makespan) {
         if (enabled) {
-            System.out.printf("%s构造阶段结束：共 %d 次改进，最优分数 0hard/-%dsoft%n", prefix, count, makespan);
+            System.out.printf("%s构造阶段结束：共 %d 次改进，最优总工期 %d 分钟%n", prefix, count, makespan);
         }
     }
 }

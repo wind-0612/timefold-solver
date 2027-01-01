@@ -8,6 +8,7 @@ import ai.timefold.solver.examples.banquet.domain.CookingTask;
 import ai.timefold.solver.examples.banquet.domain.DependencyAnchor;
 import ai.timefold.solver.examples.banquet.domain.KitchenResource;
 import ai.timefold.solver.examples.banquet.domain.ProductionOrder;
+import ai.timefold.solver.examples.banquet.domain.ResourceCalendar;
 import ai.timefold.solver.examples.banquet.domain.TaskDependency;
 
 import org.junit.jupiter.api.Test;
@@ -178,6 +179,35 @@ class BanquetConstraintProviderTest {
         var task = new CookingTask("J1-O1", "作业 J1", "工序 1", KitchenResource.of("M1"), 5, 40);
 
         constraintVerifier.verifyThat((provider, factory) -> BanquetConstraintProvider.orderTardiness(factory))
+                .given(task)
+                .penalizesBy(0);
+    }
+
+    @Test
+    void windowFitPenalizesMinutesOutsideWorkingWindows() {
+        var calendar = new ResourceCalendar(KitchenResource.FRYER, new int[][] { { 0, 480 }, { 600, 1080 } });
+        var task = new CookingTask("A-fry", "凉菜拼盘", "炸排骨", KitchenResource.FRYER, 30, 470);
+
+        constraintVerifier.verifyThat((provider, factory) -> BanquetConstraintProvider.windowFit(factory))
+                .given(calendar, task)
+                .penalizesBy(20);
+    }
+
+    @Test
+    void windowFitAcceptsTaskInsideWorkingWindow() {
+        var calendar = new ResourceCalendar(KitchenResource.FRYER, new int[][] { { 0, 480 }, { 600, 1080 } });
+        var task = new CookingTask("A-fry", "凉菜拼盘", "炸排骨", KitchenResource.FRYER, 30, 600);
+
+        constraintVerifier.verifyThat((provider, factory) -> BanquetConstraintProvider.windowFit(factory))
+                .given(calendar, task)
+                .penalizesBy(0);
+    }
+
+    @Test
+    void windowFitAllowsTaskWithoutCalendar() {
+        var task = new CookingTask("A-fry", "凉菜拼盘", "炸排骨", KitchenResource.FRYER, 30, 470);
+
+        constraintVerifier.verifyThat((provider, factory) -> BanquetConstraintProvider.windowFit(factory))
                 .given(task)
                 .penalizesBy(0);
     }

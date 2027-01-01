@@ -6,6 +6,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.IntConsumer;
 
 import ai.timefold.solver.examples.banquet.common.ResourceOrders;
+import ai.timefold.solver.examples.banquet.common.TimeGrid;
 
 /**
  * Tabu search over resource task orders with a critical-block neighborhood (N7) and resource reassignment.
@@ -45,17 +46,19 @@ public final class CriticalPathTabuSearch {
     private final CriticalBlockAnalyzer analyzer;
     private final SeenMoves seenMoves;
     private final TabuMemory tabuMemory = new TabuMemory();
+    private final TimeGrid[] timeGrids;
     private int[] moveBuffer;
 
     private CriticalPathTabuSearch(int taskCount, int resourceCount, int[] durations, int[] resources,
             int[][] candidateResources, int[][] candidateDurations, List<Integer> depFrom, List<Integer> depTo,
-            List<Integer> depWeight, boolean[] depFollowsDuration) {
+            List<Integer> depWeight, boolean[] depFollowsDuration, TimeGrid[] timeGrids) {
         this.taskCount = taskCount;
         this.resourceCount = resourceCount;
         this.network = new PrecedenceNetwork(taskCount, durations, resources, candidateResources, candidateDurations,
-                depFrom, depTo, depWeight, depFollowsDuration);
+                depFrom, depTo, depWeight, depFollowsDuration, timeGrids);
         this.analyzer = new CriticalBlockAnalyzer(taskCount);
         this.seenMoves = new SeenMoves(taskCount);
+        this.timeGrids = timeGrids;
     }
 
     /**
@@ -127,8 +130,23 @@ public final class CriticalPathTabuSearch {
             int[] durations, int[] resources, int[][] candidateResources, int[][] candidateDurations,
             List<Integer> depFrom, List<Integer> depTo, List<Integer> depWeight, boolean[] depFollowsDuration,
             int iterationLimit, Random random, BooleanSupplier terminated, IntConsumer improvementListener) {
+        return search(initialOrders, taskCount, resourceCount, durations, resources, candidateResources,
+                candidateDurations, depFrom, depTo, depWeight, depFollowsDuration, iterationLimit, random,
+                terminated, improvementListener, null);
+    }
+
+    /**
+     * Runs tabu search with optional per-resource working windows.
+     *
+     * @param timeGrids the working windows per resource, or null for a 24x7 calendar
+     */
+    public static Outcome search(List<List<Integer>> initialOrders, int taskCount, int resourceCount,
+            int[] durations, int[] resources, int[][] candidateResources, int[][] candidateDurations,
+            List<Integer> depFrom, List<Integer> depTo, List<Integer> depWeight, boolean[] depFollowsDuration,
+            int iterationLimit, Random random, BooleanSupplier terminated, IntConsumer improvementListener,
+            TimeGrid[] timeGrids) {
         var search = new CriticalPathTabuSearch(taskCount, resourceCount, durations, resources, candidateResources,
-                candidateDurations, depFrom, depTo, depWeight, depFollowsDuration);
+                candidateDurations, depFrom, depTo, depWeight, depFollowsDuration, timeGrids);
         return search.run(initialOrders, iterationLimit, random, terminated, improvementListener);
     }
 
@@ -227,8 +245,9 @@ public final class CriticalPathTabuSearch {
                         continue;
                     }
                     var candidateDuration = network.candidateDuration(task, candidateIndex);
+                    var candidateGrid = timeGrids == null ? TimeGrid.ALL_DAY : timeGrids[candidate];
                     var gap = bestInsertionGap(currentOrders.get(candidate), candidateDuration, ready,
-                            analyzer.tailOf(task));
+                            analyzer.tailOf(task), candidateGrid);
                     var result = evaluateAssignMove(currentOrders, task, candidate, gap);
                     if (result == INFEASIBLE) {
                         continue;
@@ -317,7 +336,7 @@ public final class CriticalPathTabuSearch {
         return network.candidateMakespan();
     }
 
-    private int bestInsertionGap(List<Integer> order, int duration, int ready, int taskTail) {
+    private int bestInsertionGap(List<Integer> order, int duration, int ready, int taskTail, TimeGrid grid) {
         var bestGap = 0;
         var bestEstimate = Integer.MAX_VALUE;
         for (var gap = 0; gap <= order.size(); gap++) {
@@ -326,10 +345,14 @@ public final class CriticalPathTabuSearch {
                 var previous = order.get(gap - 1);
                 start = Math.max(start, network.start(previous) + network.duration(previous));
             }
-            var estimate = start + taskTail;
+            var alignedStart = grid.nextStart(start, duration);
+            if (alignedStart < 0) {
+                continue;
+            }
+            var estimate = alignedStart + taskTail;
             if (gap < order.size()) {
                 var next = order.get(gap);
-                var delay = Math.max(0, start + duration - network.start(next));
+                var delay = Math.max(0, alignedStart + duration - network.start(next));
                 estimate = Math.max(estimate, network.start(next) + delay + analyzer.tailOf(next));
             }
             if (estimate < bestEstimate) {

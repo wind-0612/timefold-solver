@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Random;
 
 import ai.timefold.solver.examples.banquet.common.CandidateDurations;
+import ai.timefold.solver.examples.banquet.common.TimeGrid;
 
 /** Shared operations on resource task orders and candidate resource assignments. */
 public final class OrderEvaluator {
@@ -70,6 +71,37 @@ public final class OrderEvaluator {
     public static int[] evaluate(List<List<Integer>> orders, int taskCount, int[] durations, int maxStart,
             List<Integer> lowFrom, List<Integer> lowTo, List<Integer> lowOffset, List<Integer> upFrom,
             List<Integer> upTo, List<Integer> upCap) {
+        return evaluate(orders, taskCount, durations, maxStart, lowFrom, lowTo, lowOffset, upFrom, upTo, upCap, null);
+    }
+
+    /**
+     * Returns the earliest start minutes allowed by a resource order and optional resource calendars,
+     * or null when the order has no feasible schedule within the value range.
+     *
+     * @param orders the task orders per resource
+     * @param taskCount the number of tasks
+     * @param durations the duration per task
+     * @param maxStart the largest allowed start minute
+     * @param lowFrom the lower-bound edge source tasks
+     * @param lowTo the lower-bound edge target tasks
+     * @param lowOffset the lower-bound edge weights
+     * @param upFrom the upper-bound edge source tasks
+     * @param upTo the upper-bound edge target tasks
+     * @param upCap the upper-bound edge weights
+     * @param timeGrids the working windows per resource, or null for a 24x7 calendar
+     * @return the earliest start minute per task, or null when infeasible
+     */
+    public static int[] evaluate(List<List<Integer>> orders, int taskCount, int[] durations, int maxStart,
+            List<Integer> lowFrom, List<Integer> lowTo, List<Integer> lowOffset, List<Integer> upFrom,
+            List<Integer> upTo, List<Integer> upCap, TimeGrid[] timeGrids) {
+        var resourceOfTask = new int[taskCount];
+        for (var resource = 0; resource < orders.size(); resource++) {
+            for (var task : orders.get(resource)) {
+                resourceOfTask[task] = resource;
+            }
+        }
+        var calendarMode = timeGrids != null && Arrays.stream(timeGrids)
+                .anyMatch(grid -> grid != TimeGrid.ALL_DAY);
         var lowerEdges = new ArrayList<int[]>();
         for (var order : orders) {
             for (var k = 1; k < order.size(); k++) {
@@ -91,40 +123,58 @@ public final class OrderEvaluator {
         for (var iteration = 0; iteration < lowerEdges.size() + upperEdges.size() + 2; iteration++) {
             var changed = false;
             for (var edge : lowerEdges) {
-                var candidate = lowerBound[edge[0]] + edge[2];
+                var candidate = calendarMode
+                        ? timeGrids[resourceOfTask[edge[1]]].nextStart(lowerBound[edge[0]] + edge[2],
+                                durations[edge[1]])
+                        : lowerBound[edge[0]] + edge[2];
+                if (candidate < 0) {
+                    return null;
+                }
                 if (candidate > lowerBound[edge[1]]) {
                     lowerBound[edge[1]] = candidate;
                     changed = true;
                 }
             }
-            for (var edge : upperEdges) {
-                var candidate = lowerBound[edge[1]] - edge[2];
-                if (candidate > lowerBound[edge[0]]) {
-                    lowerBound[edge[0]] = candidate;
-                    changed = true;
+            if (!calendarMode) {
+                for (var edge : upperEdges) {
+                    var candidate = lowerBound[edge[1]] - edge[2];
+                    if (candidate > lowerBound[edge[0]]) {
+                        lowerBound[edge[0]] = candidate;
+                        changed = true;
+                    }
                 }
-            }
-            for (var edge : lowerEdges) {
-                var candidate = upperBound[edge[1]] - edge[2];
-                if (candidate < upperBound[edge[0]]) {
-                    upperBound[edge[0]] = candidate;
-                    changed = true;
+                for (var edge : lowerEdges) {
+                    var candidate = upperBound[edge[1]] - edge[2];
+                    if (candidate < upperBound[edge[0]]) {
+                        upperBound[edge[0]] = candidate;
+                        changed = true;
+                    }
                 }
-            }
-            for (var edge : upperEdges) {
-                var candidate = upperBound[edge[0]] + edge[2];
-                if (candidate < upperBound[edge[1]]) {
-                    upperBound[edge[1]] = candidate;
-                    changed = true;
+                for (var edge : upperEdges) {
+                    var candidate = upperBound[edge[0]] + edge[2];
+                    if (candidate < upperBound[edge[1]]) {
+                        upperBound[edge[1]] = candidate;
+                        changed = true;
+                    }
                 }
             }
             for (var i = 0; i < taskCount; i++) {
                 if (lowerBound[i] > upperBound[i] || lowerBound[i] < 0 || upperBound[i] > maxStart) {
                     return null;
                 }
+                if (calendarMode && !timeGrids[resourceOfTask[i]].fits(lowerBound[i], durations[i])) {
+                    return null;
+                }
             }
             if (!changed) {
                 break;
+            }
+        }
+        if (calendarMode) {
+            for (var edge : upperEdges) {
+                if (lowerBound[edge[1]] > (long) lowerBound[edge[0]] + edge[2]) {
+                    return null;
+                }
             }
         }
         return lowerBound;

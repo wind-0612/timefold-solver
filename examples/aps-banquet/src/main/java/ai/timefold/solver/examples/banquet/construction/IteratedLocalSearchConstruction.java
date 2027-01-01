@@ -46,7 +46,8 @@ final class IteratedLocalSearchConstruction {
                 var candidateOrders = OrderEvaluator.randomOrders(taskCount, resourceCount, model.resources,
                         model.predecessorCount, model.successors, random);
                 var candidateStarts = OrderEvaluator.evaluate(candidateOrders, taskCount, durations, maxStart,
-                        model.lowFrom, model.lowTo, model.lowOffset, model.upFrom, model.upTo, model.upCap);
+                        model.lowFrom, model.lowTo, model.lowOffset, model.upFrom, model.upTo, model.upCap,
+                        model.timeGrids);
                 if (candidateStarts == null) {
                     currentOrders = null;
                     continue;
@@ -64,7 +65,8 @@ final class IteratedLocalSearchConstruction {
                     }
                 }
                 var perturbedStarts = OrderEvaluator.evaluate(perturbedOrders, taskCount, durations, maxStart,
-                        model.lowFrom, model.lowTo, model.lowOffset, model.upFrom, model.upTo, model.upCap);
+                        model.lowFrom, model.lowTo, model.lowOffset, model.upFrom, model.upTo, model.upCap,
+                        model.timeGrids);
                 if (perturbedStarts == null) {
                     currentOrders = null;
                     continue;
@@ -87,7 +89,8 @@ final class IteratedLocalSearchConstruction {
                             var candidateOrders = ResourceOrders.copy(currentOrders);
                             ResourceOrders.swap(candidateOrders.get(resource), i, j);
                             var candidateStarts = OrderEvaluator.evaluate(candidateOrders, taskCount, durations, maxStart,
-                                    model.lowFrom, model.lowTo, model.lowOffset, model.upFrom, model.upTo, model.upCap);
+                                    model.lowFrom, model.lowTo, model.lowOffset, model.upFrom, model.upTo, model.upCap,
+                                    model.timeGrids);
                             if (candidateStarts == null) {
                                 continue;
                             }

@@ -3,6 +3,7 @@ package ai.timefold.solver.examples.banquet.domain;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.TreeSet;
 
 import ai.timefold.solver.core.api.domain.solution.PlanningEntityCollectionProperty;
 import ai.timefold.solver.core.api.domain.solution.PlanningScore;
@@ -20,6 +21,9 @@ public final class BanquetSchedule {
 
     @ProblemFactCollectionProperty
     private List<TaskDependency> dependencyList;
+
+    @ProblemFactCollectionProperty
+    private List<ResourceCalendar> calendarList;
 
     @ValueRangeProvider(id = "startMinuteRange")
     @ProblemFactCollectionProperty
@@ -39,9 +43,34 @@ public final class BanquetSchedule {
      */
     public BanquetSchedule(List<CookingTask> taskList, List<TaskDependency> dependencyList,
             List<Integer> startMinuteList) {
+        this(taskList, dependencyList, startMinuteList, List.of());
+    }
+
+    /**
+     * @param taskList the planning tasks
+     * @param dependencyList the timing dependencies between tasks
+     * @param startMinuteList the candidate start minutes
+     * @param calendarList the working windows per resource, or empty for a 24x7 calendar
+     */
+    public BanquetSchedule(List<CookingTask> taskList, List<TaskDependency> dependencyList,
+            List<Integer> startMinuteList, List<ResourceCalendar> calendarList) {
         this.taskList = taskList;
         this.dependencyList = dependencyList;
-        this.startMinuteList = startMinuteList;
+        this.calendarList = calendarList == null ? List.of() : List.copyOf(calendarList);
+        this.startMinuteList = withCalendarStarts(startMinuteList, this.calendarList);
+    }
+
+    private static List<Integer> withCalendarStarts(List<Integer> base, List<ResourceCalendar> calendars) {
+        if (calendars.isEmpty()) {
+            return base;
+        }
+        var starts = new TreeSet<Integer>(base);
+        for (var calendar : calendars) {
+            for (var window : calendar.windows()) {
+                starts.add(window[0]);
+            }
+        }
+        return List.copyOf(starts);
     }
 
     /** @return the planning tasks. */
@@ -52,6 +81,11 @@ public final class BanquetSchedule {
     /** @return the timing dependencies between tasks. */
     public List<TaskDependency> getDependencyList() {
         return dependencyList;
+    }
+
+    /** @return the working windows per resource, or an empty list when all resources run 24x7. */
+    public List<ResourceCalendar> getCalendarList() {
+        return calendarList == null ? List.of() : calendarList;
     }
 
     /** @return the candidate start minutes. */

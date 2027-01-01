@@ -4,6 +4,7 @@ import java.util.Arrays;
 import java.util.List;
 
 import ai.timefold.solver.examples.banquet.common.CandidateDurations;
+import ai.timefold.solver.examples.banquet.common.TimeGrid;
 
 /**
  * Precedence network and resource order state of one tabu search.
@@ -37,10 +38,11 @@ final class PrecedenceNetwork {
     private final int[] starts;
     private final int[] candidateStarts;
     private final int[] topo;
+    private final TimeGrid[] timeGrids;
 
     PrecedenceNetwork(int taskCount, int[] durations, int[] resources, int[][] candidateResources,
             int[][] candidateDurations, List<Integer> depFrom, List<Integer> depTo, List<Integer> depWeight,
-            boolean[] depFollowsDuration) {
+            boolean[] depFollowsDuration, TimeGrid[] timeGrids) {
         this.taskCount = taskCount;
         this.candidateResources = candidateResources;
         this.candidateDurations = candidateDurations;
@@ -60,6 +62,7 @@ final class PrecedenceNetwork {
         this.starts = new int[taskCount];
         this.candidateStarts = new int[taskCount];
         this.topo = new int[taskCount];
+        this.timeGrids = timeGrids;
 
         var depCount = depFrom.size();
         this.depPredCount = new int[taskCount];
@@ -224,27 +227,28 @@ final class PrecedenceNetwork {
         }
         while (head < tailIndex) {
             var task = queueOut[head++];
-            var start = outStarts[task];
+            var ready = 0;
+            for (var e = inStart[task]; e < inStart[task + 1]; e++) {
+                ready = Math.max(ready, outStarts[inSource[e]] + inEdgeWeight(e));
+            }
+            var previous = prevTask[task];
+            if (previous != -1) {
+                ready = Math.max(ready, outStarts[previous] + durations[previous]);
+            }
+            var grid = timeGrids == null ? TimeGrid.ALL_DAY : timeGrids[resourceOfTask[task]];
+            var start = grid.nextStart(ready, durations[task]);
+            if (start < 0) {
+                return false;
+            }
+            outStarts[task] = start;
             for (var e = outStart[task]; e < outStart[task + 1]; e++) {
-                var target = outTarget[e];
-                var edgeWeight = outWeight[e] + (outFollowsDuration[e] ? durations[task] : 0);
-                var candidate = start + edgeWeight;
-                if (candidate > outStarts[target]) {
-                    outStarts[target] = candidate;
-                }
-                if (--indegree[target] == 0) {
-                    queueOut[tailIndex++] = target;
+                if (--indegree[outTarget[e]] == 0) {
+                    queueOut[tailIndex++] = outTarget[e];
                 }
             }
             var target = nextTask[task];
-            if (target != -1) {
-                var candidate = start + durations[task];
-                if (candidate > outStarts[target]) {
-                    outStarts[target] = candidate;
-                }
-                if (--indegree[target] == 0) {
-                    queueOut[tailIndex++] = target;
-                }
+            if (target != -1 && --indegree[target] == 0) {
+                queueOut[tailIndex++] = target;
             }
         }
         return tailIndex == taskCount;
