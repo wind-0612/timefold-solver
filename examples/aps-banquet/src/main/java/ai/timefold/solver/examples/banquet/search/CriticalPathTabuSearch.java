@@ -135,11 +135,8 @@ public final class CriticalPathTabuSearch {
     private Outcome run(List<List<Integer>> initialOrders, int iterationLimit, Random random,
             BooleanSupplier terminated, IntConsumer improvementListener) {
         var currentOrders = ResourceOrders.copy(initialOrders);
-        var maxOrderSize = 0;
-        for (var order : currentOrders) {
-            maxOrderSize = Math.max(maxOrderSize, order.size());
-        }
-        moveBuffer = new int[2 * (maxOrderSize + 4)];
+        // A flexible routing can move tasks to another resource, so an order can grow up to the task count.
+        moveBuffer = new int[2 * (taskCount + 4)];
         network.syncPositions(currentOrders);
         if (!network.evaluate()) {
             return null;

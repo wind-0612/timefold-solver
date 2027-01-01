@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Random;
 
@@ -11,9 +13,11 @@ import ai.timefold.solver.core.api.score.HardSoftScore;
 import ai.timefold.solver.core.api.score.stream.test.ConstraintVerifier;
 import ai.timefold.solver.examples.banquet.construction.GifflerThompson;
 import ai.timefold.solver.examples.banquet.construction.OrderEvaluator;
+import ai.timefold.solver.examples.banquet.data.FjspData;
 import ai.timefold.solver.examples.banquet.data.JobShopData;
 import ai.timefold.solver.examples.banquet.domain.BanquetSchedule;
 import ai.timefold.solver.examples.banquet.domain.CookingTask;
+import ai.timefold.solver.examples.banquet.domain.KitchenResource;
 import ai.timefold.solver.examples.banquet.settings.ApplicationSettings;
 import ai.timefold.solver.examples.banquet.solver.BanquetConstraintProvider;
 import ai.timefold.solver.examples.banquet.testsupport.InstanceTestSupport;
@@ -157,5 +161,47 @@ class CriticalPathTabuSearchTest {
                 depFrom, depTo, depWeight, 10, new Random(42L), () -> false, null);
 
         assertThat(outcome).isNull();
+    }
+
+    @Test
+    void flexibleReassignmentCanGrowResourceOrdersBeyondInitialMaximum() throws Exception {
+        var problem = FjspData.createSchedule(ApplicationSettings.fjspRoot(), "hurink/vdata/la04.txt");
+        var tasks = problem.getTaskList();
+        var taskCount = tasks.size();
+        var resourceList = problem.getResourceList();
+        var resourceIndex = new HashMap<KitchenResource, Integer>();
+        for (var i = 0; i < resourceList.size(); i++) {
+            resourceIndex.put(resourceList.get(i), i);
+        }
+        var resourceCount = resourceList.size();
+        var durations = new int[taskCount];
+        var resources = new int[taskCount];
+        var candidateResources = new int[taskCount][];
+        var candidateDurations = new int[taskCount][];
+        for (var i = 0; i < taskCount; i++) {
+            var task = tasks.get(i);
+            durations[i] = task.getDurationMinutes();
+            resources[i] = resourceIndex.get(task.getResource());
+            candidateResources[i] = task.getCandidateResources().stream()
+                    .mapToInt(resourceIndex::get).toArray();
+            candidateDurations[i] = task.getCandidateDurations();
+        }
+        var workerRandom = new Random(0x9E3779B97F4A7C15L);
+        var chains = GifflerThompson.jobChains(problem);
+        var seedOrders = GifflerThompson.orders(chains, resourceCount, resources, durations,
+                workerRandom, GifflerThompson.Rule.MWKR);
+        var edges = InstanceTestSupport.edges(problem, durations);
+        var followsDuration = new boolean[edges.lowFrom().size()];
+        for (var i = 0; i < followsDuration.length; i++) {
+            followsDuration[i] = true;
+        }
+        var zeroWeights = Collections.nCopies(edges.lowFrom().size(), 0);
+
+        var outcome = CriticalPathTabuSearch.search(seedOrders, taskCount, resourceCount, durations, resources,
+                candidateResources, candidateDurations, edges.lowFrom(), edges.lowTo(), zeroWeights,
+                followsDuration, 15_000, workerRandom, () -> false, null);
+
+        assertThat(outcome).isNotNull();
+        assertThat(outcome.makespan()).isPositive();
     }
 }
