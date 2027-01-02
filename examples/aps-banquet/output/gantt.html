@@ -3,54 +3,119 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>APS 资源甘特图 · 排产结果</title>
+<title>APS 资源甘特图 · 交互排程</title>
 <style>
 :root {
   --bg: #f6f8fa; --surface: #ffffff; --border: #d0d7de;
   --fg: #1f2328; --muted: #5f6c82; --accent: #0969da;
   --pass-bg: #dafbe1; --pass-fg: #1a7f37;
   --fail-bg: #ffebe9; --fail-fg: #cf222e;
+  --warn-bg: #fff8c5; --warn-fg: #7d4e00;
   --window-bg: #ddf4ff; --track-bg: #f0f3f6;
-  --lane-w: 148px; --bar-h: 30px;
+  --hover-bg: #eef2f6; --bar-h: 30px;
+  --lane-w: 148px;
 }
 * { box-sizing: border-box; }
-body { margin: 0; padding: 24px; background: var(--bg); color: var(--fg);
+body { margin: 0; padding: 20px; background: var(--bg); color: var(--fg);
   font: 14px/1.5 system-ui, -apple-system, "Microsoft YaHei", sans-serif; }
 h1 { font-size: 22px; margin: 0 0 4px; }
 h2 { font-size: 16px; margin: 0 0 12px; }
 .sub { color: var(--muted); font-size: 13px; }
 .card { background: var(--surface); border: 1px solid var(--border);
   border-radius: 8px; padding: 16px 20px; margin-bottom: 16px; }
-.tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+.tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
 .tab { border: 1px solid var(--border); background: var(--surface); color: var(--fg);
-  padding: 7px 16px; border-radius: 6px; cursor: pointer; font: inherit; font-weight: 600; }
+  padding: 8px 16px; border-radius: 6px; cursor: pointer; font: inherit; font-weight: 600;
+  min-height: 38px; transition: background-color .16s ease, color .16s ease, border-color .16s ease; }
+.tab:hover { background: var(--hover-bg); }
 .tab[aria-selected="true"] { background: var(--accent); color: #ffffff; border-color: var(--accent); }
 .scenario { display: none; }
 .scenario.active { display: block; }
 .kpi { display: flex; flex-wrap: wrap; gap: 24px; margin: 8px 0 16px; }
 .kpi-item { font-size: 13px; color: var(--muted); }
-.kpi-item strong { display: block; font-size: 20px; color: var(--fg); font-weight: 700; }
-.gantt { border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
-.row { display: flex; border-bottom: 1px solid var(--border); }
+.kpi-item strong { display: block; font-size: 20px; color: var(--fg); font-weight: 700;
+  transition: color .16s ease; }
+.kpi-item strong.changed { color: var(--accent); }
+
+/* 工具栏 */
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px;
+  padding: 10px 12px; margin-bottom: 10px; background: var(--bg);
+  border: 1px solid var(--border); border-radius: 6px; }
+.tool-group { display: flex; align-items: center; gap: 6px; }
+.tool-label { font-size: 12px; color: var(--muted); font-weight: 600; white-space: nowrap; }
+.btn, .select { min-height: 36px; border: 1px solid var(--border); background: var(--surface);
+  color: var(--fg); border-radius: 6px; padding: 6px 12px; font: inherit; font-size: 13px;
+  cursor: pointer; transition: background-color .16s ease, border-color .16s ease,
+    color .16s ease, transform .12s ease; }
+.btn:hover, .select:hover { background: var(--hover-bg); }
+.btn:active { transform: translateY(1px); }
+.btn[aria-pressed="true"] { background: var(--accent); color: #ffffff; border-color: var(--accent); }
+.btn:disabled { opacity: .45; cursor: default; transform: none; }
+.btn.icon { min-width: 36px; padding: 6px 0; font-size: 17px; font-weight: 700; }
+.btn.primary { background: var(--accent); color: #ffffff; border-color: var(--accent); }
+.btn.primary:hover { background: #0759b4; }
+.select { max-width: 190px; padding-right: 8px; }
+.zoom-range { width: 96px; accent-color: var(--accent); cursor: pointer; }
+.zoom-value { font-size: 12px; color: var(--muted); min-width: 38px; text-align: right;
+  font-variant-numeric: tabular-nums; }
+.hint { margin: 0 0 10px; font-size: 12px; color: var(--muted); }
+.hint strong { color: var(--fg); }
+
+/* 甘特图主体 */
+.gantt-scroll { border: 1px solid var(--border); border-radius: 6px; overflow-x: auto;
+  overflow-y: hidden; -webkit-overflow-scrolling: touch; background: var(--track-bg);
+  touch-action: pan-y; }
+.gantt { min-width: 100%; width: calc(100% * var(--zoom, 1)); position: relative;
+  transition: width .16s ease; }
+.row { display: flex; border-bottom: 1px solid var(--border);
+  transition: opacity .18s ease, height .18s ease; }
 .row:last-child { border-bottom: 0; }
+.row.is-hidden { height: 0; opacity: 0; border-bottom: 0; overflow: hidden; }
 .lane-label { width: var(--lane-w); min-width: var(--lane-w); padding: 0 12px;
   display: flex; align-items: center; background: var(--surface);
-  border-right: 1px solid var(--border); font-weight: 600; font-size: 13px; }
+  border-right: 1px solid var(--border); font-weight: 600; font-size: 13px;
+  position: sticky; left: 0; z-index: 4; }
 .axis-row { height: 34px; background: var(--surface); }
+.axis-row .lane-label { z-index: 6; }
 .lane-track { position: relative; flex: 1; height: 46px; background: var(--track-bg); }
 .axis { position: relative; flex: 1; }
 .tick { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--border); }
 .tick-label { position: absolute; top: 8px; transform: translateX(3px);
   font-size: 11px; color: var(--muted); white-space: nowrap; }
 .window-band { position: absolute; top: 0; bottom: 0; background: var(--window-bg); }
-.bar { position: absolute; top: 8px; height: var(--bar-h); border-radius: 4px;
-  color: #ffffff; font-size: 11px; font-weight: 600; padding: 0 6px;
-  display: flex; align-items: center; overflow: hidden; white-space: nowrap;
-  text-overflow: ellipsis; border: 1px solid rgba(0,0,0,0.12); }
 .due-line { position: absolute; top: 0; bottom: 0; border-left: 2px dashed var(--fail-fg); }
 .due-tag { position: absolute; top: 2px; transform: translateX(-100%);
   padding: 0 4px; font-size: 10px; color: var(--fail-fg); background: var(--surface);
   white-space: nowrap; }
+.bar { position: absolute; top: 8px; height: var(--bar-h); border-radius: 4px;
+  color: #ffffff; font-size: 11px; font-weight: 600; padding: 0 6px;
+  display: flex; align-items: center; overflow: hidden; white-space: nowrap;
+  border: 1px solid rgba(0, 0, 0, 0.14); cursor: grab; touch-action: none;
+  user-select: none; -webkit-user-select: none;
+  transition: left .14s ease, width .14s ease, box-shadow .14s ease,
+    opacity .14s ease, transform .14s ease, outline-color .14s ease; }
+.bar:hover { transform: translateY(-1px); box-shadow: 0 2px 6px rgba(31, 35, 40, .22); }
+.bar:focus-visible { outline: 3px solid var(--fg); outline-offset: 2px; }
+.bar.dragging { cursor: grabbing; transition: none; z-index: 8;
+  box-shadow: 0 4px 12px rgba(31, 35, 40, .28); outline: 2px solid var(--fg); outline-offset: 1px; }
+.bar.selected { outline: 2px solid var(--fg); outline-offset: 2px; z-index: 7; }
+.bar.conflict { outline: 2px solid var(--fail-fg); outline-offset: 1px; z-index: 7; }
+.bar.is-hidden { opacity: 0; pointer-events: none; transform: scale(.96); }
+.bar-text { pointer-events: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar-resize { position: absolute; right: 0; top: 0; bottom: 0; width: 12px;
+  cursor: ew-resize; touch-action: none; background: rgba(255, 255, 255, .16); }
+.bar-resize::after { content: ""; position: absolute; right: 4px; top: 34%;
+  height: 32%; width: 2px; border-radius: 1px; background: rgba(255, 255, 255, .85); }
+.drag-pill { position: absolute; z-index: 12; padding: 2px 8px; border-radius: 4px;
+  background: var(--fg); color: #ffffff; font-size: 12px; font-weight: 600;
+  white-space: nowrap; pointer-events: none; transform: translate(-50%, -100%);
+  display: none; }
+.drag-pill.show { display: block; }
+.snap-guide { position: absolute; top: 0; bottom: 0; z-index: 3;
+  border-left: 2px dashed var(--accent); pointer-events: none; display: none; }
+.snap-guide.show { display: block; }
+
+/* 校验与表格 */
 .table-title { font-size: 14px; font-weight: 700; margin: 18px 0 8px; }
 table { width: 100%; border-collapse: collapse; font-size: 13px; }
 th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--border); }
@@ -58,15 +123,83 @@ th { color: var(--muted); font-weight: 600; background: var(--bg); }
 .badge { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; font-weight: 600; }
 .badge.pass { background: var(--pass-bg); color: var(--pass-fg); }
 .badge.fail { background: var(--fail-bg); color: var(--fail-fg); }
+.badge.warn { background: var(--warn-bg); color: var(--warn-fg); }
+.check-card { padding: 12px 20px; }
+.check-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.check-head h2 { margin: 0; }
+.check-head .btn { margin-left: auto; }
 .check-row { display: flex; align-items: center; gap: 10px; padding: 4px 0; font-size: 13px; }
 .check-name { min-width: 230px; }
 .check-detail { color: var(--muted); font-size: 12px; }
+.check-note { color: var(--muted); font-size: 12px; margin: 6px 0 0; }
+
+/* 悬停提示 */
+.tooltip { position: fixed; z-index: 50; max-width: 280px; padding: 9px 11px;
+  background: var(--surface); color: var(--fg); border: 1px solid var(--border);
+  border-radius: 6px; box-shadow: 0 6px 18px rgba(31, 35, 40, .16);
+  font-size: 12px; line-height: 1.55; pointer-events: none; opacity: 0;
+  transition: opacity .12s ease; }
+.tooltip.show { opacity: 1; }
+.tooltip strong { display: block; font-size: 13px; margin-bottom: 2px; }
+.tooltip .tt-row { color: var(--muted); }
+.tooltip .tt-row b { color: var(--fg); font-weight: 600; }
+
+/* 任务详情抽屉 */
+.detail-backdrop { position: fixed; inset: 0; z-index: 60; background: rgba(31, 35, 40, .3);
+  opacity: 0; pointer-events: none; transition: opacity .2s ease; }
+.detail-backdrop.open { opacity: 1; pointer-events: auto; }
+.detail { position: fixed; top: 16px; right: 16px; bottom: 16px; width: min(380px, calc(100vw - 32px));
+  z-index: 61; background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(31, 35, 40, .16); display: flex; flex-direction: column;
+  transform: translateX(24px); opacity: 0; pointer-events: none;
+  transition: transform .2s ease, opacity .2s ease; }
+.detail.open { transform: none; opacity: 1; pointer-events: auto; }
+.detail-head { display: flex; align-items: flex-start; justify-content: space-between;
+  gap: 12px; padding: 16px 18px; border-bottom: 1px solid var(--border); }
+.detail-head h3 { margin: 0 0 4px; font-size: 17px; }
+.detail-body { padding: 14px 18px; overflow-y: auto; flex: 1; }
+.detail-grid { display: grid; grid-template-columns: 96px 1fr; gap: 8px 10px; font-size: 13px; }
+.detail-grid dt { color: var(--muted); }
+.detail-grid dd { margin: 0; font-weight: 600; }
+.detail-section { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); }
+.detail-section h4 { margin: 0 0 8px; font-size: 13px; }
+.detail-list { margin: 0; padding-left: 18px; font-size: 12px; color: var(--muted); }
+.detail-list li { margin-bottom: 4px; }
+.detail-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 18px;
+  border-top: 1px solid var(--border); background: var(--bg); }
+
+/* 轻量反馈提示 */
+.toast { position: fixed; left: 50%; bottom: 24px; z-index: 70;
+  transform: translate(-50%, 12px); background: var(--fg); color: #ffffff;
+  padding: 9px 16px; border-radius: 6px; font-size: 13px; font-weight: 600;
+  box-shadow: 0 6px 18px rgba(31, 35, 40, .2); opacity: 0; pointer-events: none;
+  transition: opacity .18s ease, transform .18s ease; max-width: calc(100vw - 32px);
+  text-align: center; }
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+@media (max-width: 720px) {
+  body { padding: 12px; }
+  .card { padding: 12px; }
+  :root { --lane-w: 104px; }
+  .toolbar { gap: 8px 10px; }
+  .tool-group { flex-wrap: wrap; }
+  .btn, .select { min-height: 40px; }
+  .btn.icon { min-width: 40px; }
+  .kpi { gap: 12px 20px; }
+  .check-name { min-width: 0; flex: 1; }
+  .check-row { flex-wrap: wrap; }
+  .check-detail { flex-basis: 100%; padding-left: 2px; }
+  .detail { top: auto; left: 0; right: 0; bottom: 0; width: 100%;
+    max-height: 72vh; border-radius: 12px 12px 0 0; transform: translateY(24px); }
+  .detail.open { transform: none; }
+  .detail-body { padding-bottom: 24px; }
+}
 </style>
 </head>
 <body>
-<h1>APS 资源甘特图 · 排产结果</h1>
-<p class="sub">按资源泳道展示每道工序的开始/结束时刻、订单交期与工作窗口；页面加载时自动校验图表与数据一致性。</p>
-<section class="card"><h2>自动校验结果</h2><div id="validation"></div></section>
+<h1>APS 资源甘特图 · 交互排程</h1>
+<p class="sub">按资源泳道展示每道工序的开始/结束时刻、订单交期与工作窗口；支持拖拽调整、时间轴缩放、筛选分组与实时约束校验。</p>
+<section class="card check-card"><div class="check-head"><h2>自动校验结果</h2><span class="badge pass" id="validation-summary">校验中</span><button class="btn" type="button" id="validation-toggle" aria-expanded="false">展开详情</button></div><div id="validation" hidden></div></section>
 <nav class="tabs" role="tablist">
 <button class="tab" role="tab" data-index="0" aria-selected="true">基础排程：6 道菜</button>
 <button class="tab" role="tab" data-index="1" aria-selected="false">插单排程：增加丸子汤</button>
@@ -74,13 +207,23 @@ th { color: var(--muted); font-weight: 600; background: var(--bg); }
 <section class="scenario active" id="scenario-0">
 <div class="card">
 <h2>基础排程：6 道菜</h2>
-<div class="kpi"><div class="kpi-item">求解分数<strong>0hard/0medium/-43soft</strong></div><div class="kpi-item">总工期<strong>43 分钟</strong></div><div class="kpi-item">准时订单<strong>6 / 6</strong></div><div class="kpi-item">加权逾期<strong>0 分钟</strong></div></div>
+<div class="kpi"><div class="kpi-item">求解分数<strong>0hard/0medium/-43soft</strong></div><div class="kpi-item">总工期<strong data-kpi="makespan">43 分钟</strong></div><div class="kpi-item">准时订单<strong data-kpi="onTime">6 / 6</strong></div><div class="kpi-item">加权逾期<strong data-kpi="tardiness">0 分钟</strong></div></div>
+<div class="toolbar" data-toolbar>
+<div class="tool-group"><span class="tool-label">分组</span><button class="btn" type="button" data-group="resource" aria-pressed="true">按资源</button><button class="btn" type="button" data-group="order" aria-pressed="false">按订单</button></div>
+<div class="tool-group"><label class="tool-label" for="filter-order-0">订单</label><select class="select" id="filter-order-0" data-filter-order><option value="">全部订单</option></select></div>
+<div class="tool-group"><label class="tool-label" for="filter-status-0">状态</label><select class="select" id="filter-status-0" data-filter-status><option value="all">全部任务</option><option value="ontime">准时任务</option><option value="late">逾期任务</option><option value="conflict">存在冲突</option></select></div>
+<div class="tool-group"><span class="tool-label">缩放</span><button class="btn icon" type="button" data-zoom-out aria-label="缩小时间轴">−</button><input class="zoom-range" type="range" min="1" max="4" step="0.25" value="1" data-zoom-range aria-label="时间轴缩放比例"><button class="btn icon" type="button" data-zoom-in aria-label="放大时间轴">+</button><span class="zoom-value" data-zoom-value>100%</span></div>
+<div class="tool-group"><button class="btn" type="button" data-reset>恢复求解结果</button><button class="btn primary" type="button" data-export>导出调整数据</button></div>
+</div>
+<p class="hint"><strong>交互提示：</strong>拖动任务条改开始时间，拖动右边缘改工期；点击任务查看详情，悬停查看关键信息；支持键盘方向键微调与触屏双指缩放。</p>
+<div class="gantt-scroll">
 <div class="gantt">
 <div class="row axis-row"><div class="lane-label">资源 / 分钟</div><div class="axis"><div class="tick" style="left:0.000%"></div><div class="tick-label" style="left:0.000%">0</div><div class="tick" style="left:20.833%"></div><div class="tick-label" style="left:20.833%">10</div><div class="tick" style="left:41.667%"></div><div class="tick-label" style="left:41.667%">20</div><div class="tick" style="left:62.500%"></div><div class="tick-label" style="left:62.500%">30</div><div class="tick" style="left:83.333%"></div><div class="tick-label" style="left:83.333%">40</div></div></div>
-<div class="row"><div class="lane-label">炒锅</div><div class="lane-track"><div class="bar" data-bar="A-peanut" data-scenario="0" title="凉菜拼盘 · 煮花生米 [0, 10)" style="left:0.000%;width:20.833%;background:#0969da">凉菜拼盘 / 煮花生米</div><div class="bar" data-bar="B-stir" data-scenario="0" title="糖醋里脊 · 炒里脊 [18, 23)" style="left:37.500%;width:10.417%;background:#1a7f37">糖醋里脊 / 炒里脊</div><div class="bar" data-bar="D-stir" data-scenario="0" title="宫保鸡丁 · 炒鸡丁 [31, 43)" style="left:64.583%;width:25.000%;background:#8250df">宫保鸡丁 / 炒鸡丁</div><div class="bar" data-bar="F-stir" data-scenario="0" title="锅巴肉片 · 炒菜 [23, 31)" style="left:47.917%;width:16.667%;background:#9a6700">锅巴肉片 / 炒菜</div></div></div>
-<div class="row"><div class="lane-label">炸锅</div><div class="lane-track"><div class="bar" data-bar="A-fry" data-scenario="0" title="凉菜拼盘 · 炸排骨 [0, 8)" style="left:0.000%;width:16.667%;background:#0969da">凉菜拼盘 / 炸排骨</div><div class="bar" data-bar="B-fry" data-scenario="0" title="糖醋里脊 · 炸里脊 [8, 16)" style="left:16.667%;width:16.667%;background:#1a7f37">糖醋里脊 / 炸里脊</div><div class="bar" data-bar="C-fry" data-scenario="0" title="西湖醋鱼 · 煎鱼 [28, 33)" style="left:58.333%;width:10.417%;background:#cf222e">西湖醋鱼 / 煎鱼</div><div class="bar" data-bar="D-fry" data-scenario="0" title="宫保鸡丁 · 炸鸡丁 [23, 28)" style="left:47.917%;width:10.417%;background:#8250df">宫保鸡丁 / 炸鸡丁</div><div class="bar" data-bar="F-fry" data-scenario="0" title="锅巴肉片 · 炸肉 [18, 23)" style="left:37.500%;width:10.417%;background:#9a6700">锅巴肉片 / 炸肉</div></div></div>
-<div class="row"><div class="lane-label">蒸锅</div><div class="lane-track"><div class="bar" data-bar="A-steam" data-scenario="0" title="凉菜拼盘 · 蒸腊肉 [0, 6)" style="left:0.000%;width:12.500%;background:#0969da">凉菜拼盘 / 蒸腊肉</div><div class="bar" data-bar="C-steam" data-scenario="0" title="西湖醋鱼 · 蒸鱼 [33, 43)" style="left:68.750%;width:20.833%;background:#cf222e">西湖醋鱼 / 蒸鱼</div><div class="bar" data-bar="E-steam" data-scenario="0" title="清蒸河蟹 · 蒸螃蟹 [18, 33)" style="left:37.500%;width:31.250%;background:#bf3989">清蒸河蟹 / 蒸螃蟹</div><div class="bar" data-bar="F-steam" data-scenario="0" title="锅巴肉片 · 蒸锅巴 [10, 18)" style="left:20.833%;width:16.667%;background:#9a6700">锅巴肉片 / 蒸锅巴</div></div></div>
-<div class="row"><div class="lane-label">配菜员</div><div class="lane-track"><div class="bar" data-bar="A-plate" data-scenario="0" title="凉菜拼盘 · 凉菜装盘 [27, 32)" style="left:56.250%;width:10.417%;background:#0969da">凉菜拼盘 / 凉菜装盘</div><div class="bar" data-bar="B-prep" data-scenario="0" title="糖醋里脊 · 配菜 [0, 5)" style="left:0.000%;width:10.417%;background:#1a7f37">糖醋里脊 / 配菜</div><div class="bar" data-bar="C-prep" data-scenario="0" title="西湖醋鱼 · 配菜 [20, 27)" style="left:41.667%;width:14.583%;background:#cf222e">西湖醋鱼 / 配菜</div><div class="bar" data-bar="D-prep" data-scenario="0" title="宫保鸡丁 · 配菜 [10, 20)" style="left:20.833%;width:20.833%;background:#8250df">宫保鸡丁 / 配菜</div><div class="bar" data-bar="E-prep" data-scenario="0" title="清蒸河蟹 · 配菜 [33, 38)" style="left:68.750%;width:10.417%;background:#bf3989">清蒸河蟹 / 配菜</div><div class="bar" data-bar="F-prep" data-scenario="0" title="锅巴肉片 · 配菜 [5, 10)" style="left:10.417%;width:10.417%;background:#9a6700">锅巴肉片 / 配菜</div></div></div>
+<div class="row"><div class="lane-label">炒锅</div><div class="lane-track"><div class="bar" data-bar="A-peanut" data-scenario="0" tabindex="0" title="凉菜拼盘 · 煮花生米 [0, 10)" style="left:0.000%;width:20.833%;background:#0969da"><div class="bar-resize" title="拖动右边缘调整工期"></div><span class="bar-text">凉菜拼盘 / 煮花生米</span></div><div class="bar" data-bar="B-stir" data-scenario="0" tabindex="0" title="糖醋里脊 · 炒里脊 [18, 23)" style="left:37.500%;width:10.417%;background:#1a7f37"><div class="bar-resize" title="拖动右边缘调整工期"></div><span class="bar-text">糖醋里脊 / 炒里脊</span></div><div class="bar" data-bar="D-stir" data-scenario="0" tabindex="0" title="宫保鸡丁 · 炒鸡丁 [31, 43)" style="left:64.583%;width:25.000%;background:#8250df"><div class="bar-resize" title="拖动右边缘调整工期"></div><span class="bar-text">宫保鸡丁 / 炒鸡丁</span></div><div class="bar" data-bar="F-stir" data-scenario="0" tabindex="0" title="锅巴肉片 · 炒菜 [23, 31)" style="left:47.917%;width:16.667%;background:#9a6700"><div class="bar-resize" title="拖动右边缘调整工期"></div><span class="bar-text">锅巴肉片 / 炒菜</span></div></div></div>
+<div class="row"><div class="lane-label">炸锅</div><div class="lane-track"><div class="bar" data-bar="A-fry" data-scenario="0" tabindex="0" title="凉菜拼盘 · 炸排骨 [0, 8)" style="left:0.000%;width:16.667%;background:#0969da"><div class="bar-resize" title="拖动右边缘调整工期"></div><span class="bar-text">凉菜拼盘 / 炸排骨</span></div><div class="bar" data-bar="B-fry" data-scenario="0" tabindex="0" title="糖醋里脊 · 炸里脊 [8, 16)" style="left:16.667%;width:16.667%;background:#1a7f37"><div class="bar-resize" title="拖动右边缘调整工期"></div><span class="bar-text">糖醋里脊 / 炸里脊</span></div><div class="bar" data-bar="C-fry" data-scenario="0" tabindex="0" title="西湖醋鱼 · 煎鱼 [28, 33)" style="left:58.333%;width:10.417%;background:#cf222e"><div class="bar-resize" title="拖动右边缘调整工期"></div><span class="bar-text">西湖醋鱼 / 煎鱼</span></div><div class="bar" data-bar="D-fry" data-scenario="0" tabindex="0" title="宫保鸡丁 · 炸鸡丁 [23, 28)" style="left:47.917%;width:10.417%;background:#8250df"><div class="bar-resize" title="拖动右边缘调整工期"></div><span class="bar-text">宫保鸡丁 / 炸鸡丁</span></div><div class="bar" data-bar="F-fry" data-scenario="0" tabindex="0" title="锅巴肉片 · 炸肉 [18, 23)" style="left:37.500%;width:10.417%;background:#9a6700"><div class="bar-resize" title="拖动右边缘调整工期"></div><span class="bar-text">锅巴肉片 / 炸肉</span></div></div></div>
+<div class="row"><div class="lane-label">蒸锅</div><div class="lane-track"><div class="bar" data-bar="A-steam" data-scenario="0" tabindex="0" title="凉菜拼盘 · 蒸腊肉 [0, 6)" style="left:0.000%;width:12.500%;background:#0969da"><div class="bar-resize" title="拖动右边缘调整工期"></div><span class="bar-text">凉菜拼盘 / 蒸腊肉</span></div><div class="bar" data-bar="C-steam" data-scenario="0" tabindex="0" title="西湖醋鱼 · 蒸鱼 [33, 43)" style="left:68.750%;width:20.833%;background:#cf222e"><div class="bar-resize" title="拖动右边缘调整工期"></div><span class="bar-text">西湖醋鱼 / 蒸鱼</span></div><div class="bar" data-bar="E-steam" data-scenario="0" tabindex="0" title="清蒸河蟹 · 蒸螃蟹 [18, 33)" style="left:37.500%;width:31.250%;background:#bf3989"><div class="bar-resize" title="拖动右边缘调整工期"></div><span class="bar-text">清蒸河蟹 / 蒸螃蟹</span></div><div class="bar" data-bar="F-steam" data-scenario="0" tabindex="0" title="锅巴肉片 · 蒸锅巴 [10, 18)" style="left:20.833%;width:16.667%;background:#9a6700"><div class="bar-resize" title="拖动右边缘调整工期"></div><span class="bar-text">锅巴肉片 / 蒸锅巴</span></div></div></div>
+<div class="row"><div class="lane-label">配菜员</div><div class="lane-track"><div class="bar" data-bar="A-plate" data-scenario="0" tabindex="0" title="凉菜拼盘 · 凉菜装盘 [27, 32)" style="left:56.250%;width:10.417%;background:#0969da"><div class="bar-resize" title="拖动右边缘调整工期"></div><span class="bar-text">凉菜拼盘 / 凉菜装盘</span></div><div class="bar" data-bar="B-prep" data-scenario="0" tabindex="0" title="糖醋里脊 · 配菜 [0, 5)" style="left:0.000%;width:10.417%;background:#1a7f37"><div class="bar-resize" title="拖动右边缘调整工期"></div><span class="bar-text">糖醋里脊 / 配菜</span></div><div class="bar" data-bar="C-prep" data-scenario="0" tabindex="0" title="西湖醋鱼 · 配菜 [20, 27)" style="left:41.667%;width:14.583%;background:#cf222e"><div class="bar-resize" title="拖动右边缘调整工期"></div><span class="bar-text">西湖醋鱼 / 配菜</span></div><div class="bar" data-bar="D-prep" data-scenario="0" tabindex="0" title="宫保鸡丁 · 配菜 [10, 20)" style="left:20.833%;width:20.833%;background:#8250df"><div class="bar-resize" title="拖动右边缘调整工期"></div><span class="bar-text">宫保鸡丁 / 配菜</span></div><div class="bar" data-bar="E-prep" data-scenario="0" tabindex="0" title="清蒸河蟹 · 配菜 [33, 38)" style="left:68.750%;width:10.417%;background:#bf3989"><div class="bar-resize" title="拖动右边缘调整工期"></div><span class="bar-text">清蒸河蟹 / 配菜</span></div><div class="bar" data-bar="F-prep" data-scenario="0" tabindex="0" title="锅巴肉片 · 配菜 [5, 10)" style="left:10.417%;width:10.417%;background:#9a6700"><div class="bar-resize" title="拖动右边缘调整工期"></div><span class="bar-text">锅巴肉片 / 配菜</span></div></div></div>
+</div>
 </div>
 <div class="table-title">订单交付</div>
 <table><thead><tr><th>订单</th><th>完成时刻</th><th>交期</th><th>状态</th></tr></thead><tbody>
@@ -95,13 +238,23 @@ th { color: var(--muted); font-weight: 600; background: var(--bg); }
 <section class="scenario" id="scenario-1">
 <div class="card">
 <h2>插单排程：增加丸子汤</h2>
-<div class="kpi"><div class="kpi-item">求解分数<strong>0hard/0medium/-53soft</strong></div><div class="kpi-item">总工期<strong>53 分钟</strong></div><div class="kpi-item">准时订单<strong>7 / 7</strong></div><div class="kpi-item">加权逾期<strong>0 分钟</strong></div></div>
+<div class="kpi"><div class="kpi-item">求解分数<strong>0hard/0medium/-53soft</strong></div><div class="kpi-item">总工期<strong data-kpi="makespan">53 分钟</strong></div><div class="kpi-item">准时订单<strong data-kpi="onTime">7 / 7</strong></div><div class="kpi-item">加权逾期<strong data-kpi="tardiness">0 分钟</strong></div></div>
+<div class="toolbar" data-toolbar>
+<div class="tool-group"><span class="tool-label">分组</span><button class="btn" type="button" data-group="resource" aria-pressed="true">按资源</button><button class="btn" type="button" data-group="order" aria-pressed="false">按订单</button></div>
+<div class="tool-group"><label class="tool-label" for="filter-order-1">订单</label><select class="select" id="filter-order-1" data-filter-order><option value="">全部订单</option></select></div>
+<div class="tool-group"><label class="tool-label" for="filter-status-1">状态</label><select class="select" id="filter-status-1" data-filter-status><option value="all">全部任务</option><option value="ontime">准时任务</option><option value="late">逾期任务</option><option value="conflict">存在冲突</option></select></div>
+<div class="tool-group"><span class="tool-label">缩放</span><button class="btn icon" type="button" data-zoom-out aria-label="缩小时间轴">−</button><input class="zoom-range" type="range" min="1" max="4" step="0.25" value="1" data-zoom-range aria-label="时间轴缩放比例"><button class="btn icon" type="button" data-zoom-in aria-label="放大时间轴">+</button><span class="zoom-value" data-zoom-value>100%</span></div>
+<div class="tool-group"><button class="btn" type="button" data-reset>恢复求解结果</button><button class="btn primary" type="button" data-export>导出调整数据</button></div>
+</div>
+<p class="hint"><strong>交互提示：</strong>拖动任务条改开始时间，拖动右边缘改工期；点击任务查看详情，悬停查看关键信息；支持键盘方向键微调与触屏双指缩放。</p>
+<div class="gantt-scroll">
 <div class="gantt">
 <div class="row axis-row"><div class="lane-label">资源 / 分钟</div><div class="axis"><div class="tick" style="left:0.000%"></div><div class="tick-label" style="left:0.000%">0</div><div class="tick" style="left:17.241%"></div><div class="tick-label" style="left:17.241%">10</div><div class="tick" style="left:34.483%"></div><div class="tick-label" style="left:34.483%">20</div><div class="tick" style="left:51.724%"></div><div class="tick-label" style="left:51.724%">30</div><div class="tick" style="left:68.966%"></div><div class="tick-label" style="left:68.966%">40</div><div class="tick" style="left:86.207%"></div><div class="tick-label" style="left:86.207%">50</div></div></div>
-<div class="row"><div class="lane-label">炒锅</div><div class="lane-track"><div class="bar" data-bar="A-peanut" data-scenario="1" title="凉菜拼盘 · 煮花生米 [0, 10)" style="left:0.000%;width:17.241%;background:#0969da">凉菜拼盘 / 煮花生米</div><div class="bar" data-bar="B-stir" data-scenario="1" title="糖醋里脊 · 炒里脊 [18, 23)" style="left:31.034%;width:8.621%;background:#1a7f37">糖醋里脊 / 炒里脊</div><div class="bar" data-bar="D-stir" data-scenario="1" title="宫保鸡丁 · 炒鸡丁 [23, 35)" style="left:39.655%;width:20.690%;background:#8250df">宫保鸡丁 / 炒鸡丁</div><div class="bar" data-bar="F-stir" data-scenario="1" title="锅巴肉片 · 炒菜 [45, 53)" style="left:77.586%;width:13.793%;background:#9a6700">锅巴肉片 / 炒菜</div><div class="bar" data-bar="G-soup" data-scenario="1" title="丸子汤 · 煮丸子 [35, 45)" style="left:60.345%;width:17.241%;background:#0e7490">丸子汤 / 煮丸子</div></div></div>
-<div class="row"><div class="lane-label">炸锅</div><div class="lane-track"><div class="bar" data-bar="A-fry" data-scenario="1" title="凉菜拼盘 · 炸排骨 [0, 8)" style="left:0.000%;width:13.793%;background:#0969da">凉菜拼盘 / 炸排骨</div><div class="bar" data-bar="B-fry" data-scenario="1" title="糖醋里脊 · 炸里脊 [8, 16)" style="left:13.793%;width:13.793%;background:#1a7f37">糖醋里脊 / 炸里脊</div><div class="bar" data-bar="C-fry" data-scenario="1" title="西湖醋鱼 · 煎鱼 [35, 40)" style="left:60.345%;width:8.621%;background:#cf222e">西湖醋鱼 / 煎鱼</div><div class="bar" data-bar="D-fry" data-scenario="1" title="宫保鸡丁 · 炸鸡丁 [16, 21)" style="left:27.586%;width:8.621%;background:#8250df">宫保鸡丁 / 炸鸡丁</div><div class="bar" data-bar="F-fry" data-scenario="1" title="锅巴肉片 · 炸肉 [40, 45)" style="left:68.966%;width:8.621%;background:#9a6700">锅巴肉片 / 炸肉</div><div class="bar" data-bar="G-fry" data-scenario="1" title="丸子汤 · 炸丸子 [21, 34)" style="left:36.207%;width:22.414%;background:#0e7490">丸子汤 / 炸丸子</div></div></div>
-<div class="row"><div class="lane-label">蒸锅</div><div class="lane-track"><div class="bar" data-bar="A-steam" data-scenario="1" title="凉菜拼盘 · 蒸腊肉 [0, 6)" style="left:0.000%;width:10.345%;background:#0969da">凉菜拼盘 / 蒸腊肉</div><div class="bar" data-bar="C-steam" data-scenario="1" title="西湖醋鱼 · 蒸鱼 [40, 50)" style="left:68.966%;width:17.241%;background:#cf222e">西湖醋鱼 / 蒸鱼</div><div class="bar" data-bar="E-steam" data-scenario="1" title="清蒸河蟹 · 蒸螃蟹 [6, 21)" style="left:10.345%;width:25.862%;background:#bf3989">清蒸河蟹 / 蒸螃蟹</div><div class="bar" data-bar="F-steam" data-scenario="1" title="锅巴肉片 · 蒸锅巴 [28, 36)" style="left:48.276%;width:13.793%;background:#9a6700">锅巴肉片 / 蒸锅巴</div></div></div>
-<div class="row"><div class="lane-label">配菜员</div><div class="lane-track"><div class="bar" data-bar="A-plate" data-scenario="1" title="凉菜拼盘 · 凉菜装盘 [40, 45)" style="left:68.966%;width:8.621%;background:#0969da">凉菜拼盘 / 凉菜装盘</div><div class="bar" data-bar="B-prep" data-scenario="1" title="糖醋里脊 · 配菜 [0, 5)" style="left:0.000%;width:8.621%;background:#1a7f37">糖醋里脊 / 配菜</div><div class="bar" data-bar="C-prep" data-scenario="1" title="西湖醋鱼 · 配菜 [28, 35)" style="left:48.276%;width:12.069%;background:#cf222e">西湖醋鱼 / 配菜</div><div class="bar" data-bar="D-prep" data-scenario="1" title="宫保鸡丁 · 配菜 [5, 15)" style="left:8.621%;width:17.241%;background:#8250df">宫保鸡丁 / 配菜</div><div class="bar" data-bar="E-prep" data-scenario="1" title="清蒸河蟹 · 配菜 [35, 40)" style="left:60.345%;width:8.621%;background:#bf3989">清蒸河蟹 / 配菜</div><div class="bar" data-bar="F-prep" data-scenario="1" title="锅巴肉片 · 配菜 [23, 28)" style="left:39.655%;width:8.621%;background:#9a6700">锅巴肉片 / 配菜</div><div class="bar" data-bar="G-prep" data-scenario="1" title="丸子汤 · 配菜 [15, 23)" style="left:25.862%;width:13.793%;background:#0e7490">丸子汤 / 配菜</div></div></div>
+<div class="row"><div class="lane-label">炒锅</div><div class="lane-track"><div class="bar" data-bar="A-peanut" data-scenario="1" tabindex="0" title="凉菜拼盘 · 煮花生米 [0, 10)" style="left:0.000%;width:17.241%;background:#0969da"><div class="bar-resize" title="拖动右边缘调整工期"></div><span class="bar-text">凉菜拼盘 / 煮花生米</span></div><div class="bar" data-bar="B-stir" data-scenario="1" tabindex="0" title="糖醋里脊 · 炒里脊 [18, 23)" style="left:31.034%;width:8.621%;background:#1a7f37"><div class="bar-resize" title="拖动右边缘调整工期"></div><span class="bar-text">糖醋里脊 / 炒里脊</span></div><div class="bar" data-bar="D-stir" data-scenario="1" tabindex="0" title="宫保鸡丁 · 炒鸡丁 [23, 35)" style="left:39.655%;width:20.690%;background:#8250df"><div class="bar-resize" title="拖动右边缘调整工期"></div><span class="bar-text">宫保鸡丁 / 炒鸡丁</span></div><div class="bar" data-bar="F-stir" data-scenario="1" tabindex="0" title="锅巴肉片 · 炒菜 [45, 53)" style="left:77.586%;width:13.793%;background:#9a6700"><div class="bar-resize" title="拖动右边缘调整工期"></div><span class="bar-text">锅巴肉片 / 炒菜</span></div><div class="bar" data-bar="G-soup" data-scenario="1" tabindex="0" title="丸子汤 · 煮丸子 [35, 45)" style="left:60.345%;width:17.241%;background:#0e7490"><div class="bar-resize" title="拖动右边缘调整工期"></div><span class="bar-text">丸子汤 / 煮丸子</span></div></div></div>
+<div class="row"><div class="lane-label">炸锅</div><div class="lane-track"><div class="bar" data-bar="A-fry" data-scenario="1" tabindex="0" title="凉菜拼盘 · 炸排骨 [0, 8)" style="left:0.000%;width:13.793%;background:#0969da"><div class="bar-resize" title="拖动右边缘调整工期"></div><span class="bar-text">凉菜拼盘 / 炸排骨</span></div><div class="bar" data-bar="B-fry" data-scenario="1" tabindex="0" title="糖醋里脊 · 炸里脊 [8, 16)" style="left:13.793%;width:13.793%;background:#1a7f37"><div class="bar-resize" title="拖动右边缘调整工期"></div><span class="bar-text">糖醋里脊 / 炸里脊</span></div><div class="bar" data-bar="C-fry" data-scenario="1" tabindex="0" title="西湖醋鱼 · 煎鱼 [35, 40)" style="left:60.345%;width:8.621%;background:#cf222e"><div class="bar-resize" title="拖动右边缘调整工期"></div><span class="bar-text">西湖醋鱼 / 煎鱼</span></div><div class="bar" data-bar="D-fry" data-scenario="1" tabindex="0" title="宫保鸡丁 · 炸鸡丁 [16, 21)" style="left:27.586%;width:8.621%;background:#8250df"><div class="bar-resize" title="拖动右边缘调整工期"></div><span class="bar-text">宫保鸡丁 / 炸鸡丁</span></div><div class="bar" data-bar="F-fry" data-scenario="1" tabindex="0" title="锅巴肉片 · 炸肉 [40, 45)" style="left:68.966%;width:8.621%;background:#9a6700"><div class="bar-resize" title="拖动右边缘调整工期"></div><span class="bar-text">锅巴肉片 / 炸肉</span></div><div class="bar" data-bar="G-fry" data-scenario="1" tabindex="0" title="丸子汤 · 炸丸子 [21, 34)" style="left:36.207%;width:22.414%;background:#0e7490"><div class="bar-resize" title="拖动右边缘调整工期"></div><span class="bar-text">丸子汤 / 炸丸子</span></div></div></div>
+<div class="row"><div class="lane-label">蒸锅</div><div class="lane-track"><div class="bar" data-bar="A-steam" data-scenario="1" tabindex="0" title="凉菜拼盘 · 蒸腊肉 [0, 6)" style="left:0.000%;width:10.345%;background:#0969da"><div class="bar-resize" title="拖动右边缘调整工期"></div><span class="bar-text">凉菜拼盘 / 蒸腊肉</span></div><div class="bar" data-bar="C-steam" data-scenario="1" tabindex="0" title="西湖醋鱼 · 蒸鱼 [40, 50)" style="left:68.966%;width:17.241%;background:#cf222e"><div class="bar-resize" title="拖动右边缘调整工期"></div><span class="bar-text">西湖醋鱼 / 蒸鱼</span></div><div class="bar" data-bar="E-steam" data-scenario="1" tabindex="0" title="清蒸河蟹 · 蒸螃蟹 [6, 21)" style="left:10.345%;width:25.862%;background:#bf3989"><div class="bar-resize" title="拖动右边缘调整工期"></div><span class="bar-text">清蒸河蟹 / 蒸螃蟹</span></div><div class="bar" data-bar="F-steam" data-scenario="1" tabindex="0" title="锅巴肉片 · 蒸锅巴 [28, 36)" style="left:48.276%;width:13.793%;background:#9a6700"><div class="bar-resize" title="拖动右边缘调整工期"></div><span class="bar-text">锅巴肉片 / 蒸锅巴</span></div></div></div>
+<div class="row"><div class="lane-label">配菜员</div><div class="lane-track"><div class="bar" data-bar="A-plate" data-scenario="1" tabindex="0" title="凉菜拼盘 · 凉菜装盘 [40, 45)" style="left:68.966%;width:8.621%;background:#0969da"><div class="bar-resize" title="拖动右边缘调整工期"></div><span class="bar-text">凉菜拼盘 / 凉菜装盘</span></div><div class="bar" data-bar="B-prep" data-scenario="1" tabindex="0" title="糖醋里脊 · 配菜 [0, 5)" style="left:0.000%;width:8.621%;background:#1a7f37"><div class="bar-resize" title="拖动右边缘调整工期"></div><span class="bar-text">糖醋里脊 / 配菜</span></div><div class="bar" data-bar="C-prep" data-scenario="1" tabindex="0" title="西湖醋鱼 · 配菜 [28, 35)" style="left:48.276%;width:12.069%;background:#cf222e"><div class="bar-resize" title="拖动右边缘调整工期"></div><span class="bar-text">西湖醋鱼 / 配菜</span></div><div class="bar" data-bar="D-prep" data-scenario="1" tabindex="0" title="宫保鸡丁 · 配菜 [5, 15)" style="left:8.621%;width:17.241%;background:#8250df"><div class="bar-resize" title="拖动右边缘调整工期"></div><span class="bar-text">宫保鸡丁 / 配菜</span></div><div class="bar" data-bar="E-prep" data-scenario="1" tabindex="0" title="清蒸河蟹 · 配菜 [35, 40)" style="left:60.345%;width:8.621%;background:#bf3989"><div class="bar-resize" title="拖动右边缘调整工期"></div><span class="bar-text">清蒸河蟹 / 配菜</span></div><div class="bar" data-bar="F-prep" data-scenario="1" tabindex="0" title="锅巴肉片 · 配菜 [23, 28)" style="left:39.655%;width:8.621%;background:#9a6700"><div class="bar-resize" title="拖动右边缘调整工期"></div><span class="bar-text">锅巴肉片 / 配菜</span></div><div class="bar" data-bar="G-prep" data-scenario="1" tabindex="0" title="丸子汤 · 配菜 [15, 23)" style="left:25.862%;width:13.793%;background:#0e7490"><div class="bar-resize" title="拖动右边缘调整工期"></div><span class="bar-text">丸子汤 / 配菜</span></div></div></div>
+</div>
 </div>
 <div class="table-title">订单交付</div>
 <table><thead><tr><th>订单</th><th>完成时刻</th><th>交期</th><th>状态</th></tr></thead><tbody>
@@ -114,77 +267,669 @@ th { color: var(--muted); font-weight: 600; background: var(--bg); }
 <tr><td>锅巴肉片</td><td>53 分钟</td><td>120 分钟</td><td>准时</td></tr>
 </tbody></table>
 </div></section>
+<div class="detail-backdrop" id="detail-backdrop"></div>
+<aside class="detail" id="detail" role="dialog" aria-modal="true" aria-label="任务详情" aria-hidden="true">
+<div class="detail-head"><div><h3 id="detail-title"></h3><div class="sub" id="detail-sub"></div></div><button class="btn icon" id="detail-close" aria-label="关闭详情">×</button></div>
+<div class="detail-body" id="detail-body"></div>
+<div class="detail-actions" id="detail-actions"></div>
+</aside>
+<div class="tooltip" id="tooltip" role="tooltip"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script id="schedule-data" type="application/json">{"scenarios":[
 {"index":0,"title":"基础排程：6 道菜","horizon":48,"makespan":43,"totalWeightedTardiness":0,"resources":[{"id":"STEAMER","name":"蒸锅"},{"id":"FRYER","name":"炸锅"},{"id":"WOK","name":"炒锅"},{"id":"PREPARATION","name":"配菜员"}],"orders":[{"id":"ORDER-凉菜拼盘","name":"凉菜拼盘","due":120,"weight":1},{"id":"ORDER-糖醋里脊","name":"糖醋里脊","due":120,"weight":1},{"id":"ORDER-西湖醋鱼","name":"西湖醋鱼","due":120,"weight":1},{"id":"ORDER-宫保鸡丁","name":"宫保鸡丁","due":120,"weight":1},{"id":"ORDER-清蒸河蟹","name":"清蒸河蟹","due":120,"weight":1},{"id":"ORDER-锅巴肉片","name":"锅巴肉片","due":120,"weight":1}],"tasks":[{"id":"A-steam","dish":"凉菜拼盘","operation":"蒸腊肉","resource":"STEAMER","start":0,"end":6,"duration":6,"order":"ORDER-凉菜拼盘"},{"id":"A-fry","dish":"凉菜拼盘","operation":"炸排骨","resource":"FRYER","start":0,"end":8,"duration":8,"order":"ORDER-凉菜拼盘"},{"id":"A-peanut","dish":"凉菜拼盘","operation":"煮花生米","resource":"WOK","start":0,"end":10,"duration":10,"order":"ORDER-凉菜拼盘"},{"id":"A-plate","dish":"凉菜拼盘","operation":"凉菜装盘","resource":"PREPARATION","start":27,"end":32,"duration":5,"order":"ORDER-凉菜拼盘"},{"id":"B-prep","dish":"糖醋里脊","operation":"配菜","resource":"PREPARATION","start":0,"end":5,"duration":5,"order":"ORDER-糖醋里脊"},{"id":"B-fry","dish":"糖醋里脊","operation":"炸里脊","resource":"FRYER","start":8,"end":16,"duration":8,"order":"ORDER-糖醋里脊"},{"id":"B-stir","dish":"糖醋里脊","operation":"炒里脊","resource":"WOK","start":18,"end":23,"duration":5,"order":"ORDER-糖醋里脊"},{"id":"C-prep","dish":"西湖醋鱼","operation":"配菜","resource":"PREPARATION","start":20,"end":27,"duration":7,"order":"ORDER-西湖醋鱼"},{"id":"C-fry","dish":"西湖醋鱼","operation":"煎鱼","resource":"FRYER","start":28,"end":33,"duration":5,"order":"ORDER-西湖醋鱼"},{"id":"C-steam","dish":"西湖醋鱼","operation":"蒸鱼","resource":"STEAMER","start":33,"end":43,"duration":10,"order":"ORDER-西湖醋鱼"},{"id":"D-prep","dish":"宫保鸡丁","operation":"配菜","resource":"PREPARATION","start":10,"end":20,"duration":10,"order":"ORDER-宫保鸡丁"},{"id":"D-fry","dish":"宫保鸡丁","operation":"炸鸡丁","resource":"FRYER","start":23,"end":28,"duration":5,"order":"ORDER-宫保鸡丁"},{"id":"D-stir","dish":"宫保鸡丁","operation":"炒鸡丁","resource":"WOK","start":31,"end":43,"duration":12,"order":"ORDER-宫保鸡丁"},{"id":"E-steam","dish":"清蒸河蟹","operation":"蒸螃蟹","resource":"STEAMER","start":18,"end":33,"duration":15,"order":"ORDER-清蒸河蟹"},{"id":"E-prep","dish":"清蒸河蟹","operation":"配菜","resource":"PREPARATION","start":33,"end":38,"duration":5,"order":"ORDER-清蒸河蟹"},{"id":"F-prep","dish":"锅巴肉片","operation":"配菜","resource":"PREPARATION","start":5,"end":10,"duration":5,"order":"ORDER-锅巴肉片"},{"id":"F-steam","dish":"锅巴肉片","operation":"蒸锅巴","resource":"STEAMER","start":10,"end":18,"duration":8,"order":"ORDER-锅巴肉片"},{"id":"F-fry","dish":"锅巴肉片","operation":"炸肉","resource":"FRYER","start":18,"end":23,"duration":5,"order":"ORDER-锅巴肉片"},{"id":"F-stir","dish":"锅巴肉片","operation":"炒菜","resource":"WOK","start":23,"end":31,"duration":8,"order":"ORDER-锅巴肉片"}],"dependencies":[{"id":"A-steam-plate","from":"A-steam","to":"A-plate","anchor":"END","minDelay":10,"maxDelay":2147483647},{"id":"A-fry-plate","from":"A-fry","to":"A-plate","anchor":"END","minDelay":5,"maxDelay":2147483647},{"id":"A-peanut-plate","from":"A-peanut","to":"A-plate","anchor":"END","minDelay":15,"maxDelay":2147483647},{"id":"B-prep-fry","from":"B-prep","to":"B-fry","anchor":"END","minDelay":0,"maxDelay":2147483647},{"id":"B-fry-stir","from":"B-fry","to":"B-stir","anchor":"END","minDelay":2,"maxDelay":2},{"id":"C-prep-fry","from":"C-prep","to":"C-fry","anchor":"END","minDelay":0,"maxDelay":2147483647},{"id":"C-fry-steam","from":"C-fry","to":"C-steam","anchor":"END","minDelay":0,"maxDelay":2147483647},{"id":"D-prep-fry","from":"D-prep","to":"D-fry","anchor":"END","minDelay":0,"maxDelay":2147483647},{"id":"D-fry-stir","from":"D-fry","to":"D-stir","anchor":"END","minDelay":0,"maxDelay":2147483647},{"id":"E-steam-prep","from":"E-steam","to":"E-prep","anchor":"END","minDelay":0,"maxDelay":2147483647},{"id":"F-prep-steam","from":"F-prep","to":"F-steam","anchor":"END","minDelay":0,"maxDelay":2147483647},{"id":"F-prep-fry","from":"F-prep","to":"F-fry","anchor":"END","minDelay":0,"maxDelay":2147483647},{"id":"F-steam-fry","from":"F-steam","to":"F-fry","anchor":"END","minDelay":0,"maxDelay":2147483647},{"id":"F-fry-stir","from":"F-fry","to":"F-stir","anchor":"END","minDelay":0,"maxDelay":0}],"calendars":[]},
 {"index":1,"title":"插单排程：增加丸子汤","horizon":58,"makespan":53,"totalWeightedTardiness":0,"resources":[{"id":"STEAMER","name":"蒸锅"},{"id":"FRYER","name":"炸锅"},{"id":"WOK","name":"炒锅"},{"id":"PREPARATION","name":"配菜员"}],"orders":[{"id":"ORDER-凉菜拼盘","name":"凉菜拼盘","due":120,"weight":1},{"id":"ORDER-糖醋里脊","name":"糖醋里脊","due":120,"weight":1},{"id":"ORDER-西湖醋鱼","name":"西湖醋鱼","due":120,"weight":1},{"id":"ORDER-宫保鸡丁","name":"宫保鸡丁","due":120,"weight":1},{"id":"ORDER-清蒸河蟹","name":"清蒸河蟹","due":120,"weight":1},{"id":"ORDER-锅巴肉片","name":"锅巴肉片","due":120,"weight":1},{"id":"ORDER-丸子汤","name":"丸子汤","due":120,"weight":1}],"tasks":[{"id":"A-steam","dish":"凉菜拼盘","operation":"蒸腊肉","resource":"STEAMER","start":0,"end":6,"duration":6,"order":"ORDER-凉菜拼盘"},{"id":"A-fry","dish":"凉菜拼盘","operation":"炸排骨","resource":"FRYER","start":0,"end":8,"duration":8,"order":"ORDER-凉菜拼盘"},{"id":"A-peanut","dish":"凉菜拼盘","operation":"煮花生米","resource":"WOK","start":0,"end":10,"duration":10,"order":"ORDER-凉菜拼盘"},{"id":"A-plate","dish":"凉菜拼盘","operation":"凉菜装盘","resource":"PREPARATION","start":40,"end":45,"duration":5,"order":"ORDER-凉菜拼盘"},{"id":"B-prep","dish":"糖醋里脊","operation":"配菜","resource":"PREPARATION","start":0,"end":5,"duration":5,"order":"ORDER-糖醋里脊"},{"id":"B-fry","dish":"糖醋里脊","operation":"炸里脊","resource":"FRYER","start":8,"end":16,"duration":8,"order":"ORDER-糖醋里脊"},{"id":"B-stir","dish":"糖醋里脊","operation":"炒里脊","resource":"WOK","start":18,"end":23,"duration":5,"order":"ORDER-糖醋里脊"},{"id":"C-prep","dish":"西湖醋鱼","operation":"配菜","resource":"PREPARATION","start":28,"end":35,"duration":7,"order":"ORDER-西湖醋鱼"},{"id":"C-fry","dish":"西湖醋鱼","operation":"煎鱼","resource":"FRYER","start":35,"end":40,"duration":5,"order":"ORDER-西湖醋鱼"},{"id":"C-steam","dish":"西湖醋鱼","operation":"蒸鱼","resource":"STEAMER","start":40,"end":50,"duration":10,"order":"ORDER-西湖醋鱼"},{"id":"D-prep","dish":"宫保鸡丁","operation":"配菜","resource":"PREPARATION","start":5,"end":15,"duration":10,"order":"ORDER-宫保鸡丁"},{"id":"D-fry","dish":"宫保鸡丁","operation":"炸鸡丁","resource":"FRYER","start":16,"end":21,"duration":5,"order":"ORDER-宫保鸡丁"},{"id":"D-stir","dish":"宫保鸡丁","operation":"炒鸡丁","resource":"WOK","start":23,"end":35,"duration":12,"order":"ORDER-宫保鸡丁"},{"id":"E-steam","dish":"清蒸河蟹","operation":"蒸螃蟹","resource":"STEAMER","start":6,"end":21,"duration":15,"order":"ORDER-清蒸河蟹"},{"id":"E-prep","dish":"清蒸河蟹","operation":"配菜","resource":"PREPARATION","start":35,"end":40,"duration":5,"order":"ORDER-清蒸河蟹"},{"id":"F-prep","dish":"锅巴肉片","operation":"配菜","resource":"PREPARATION","start":23,"end":28,"duration":5,"order":"ORDER-锅巴肉片"},{"id":"F-steam","dish":"锅巴肉片","operation":"蒸锅巴","resource":"STEAMER","start":28,"end":36,"duration":8,"order":"ORDER-锅巴肉片"},{"id":"F-fry","dish":"锅巴肉片","operation":"炸肉","resource":"FRYER","start":40,"end":45,"duration":5,"order":"ORDER-锅巴肉片"},{"id":"F-stir","dish":"锅巴肉片","operation":"炒菜","resource":"WOK","start":45,"end":53,"duration":8,"order":"ORDER-锅巴肉片"},{"id":"G-prep","dish":"丸子汤","operation":"配菜","resource":"PREPARATION","start":15,"end":23,"duration":8,"order":"ORDER-丸子汤"},{"id":"G-fry","dish":"丸子汤","operation":"炸丸子","resource":"FRYER","start":21,"end":34,"duration":13,"order":"ORDER-丸子汤"},{"id":"G-soup","dish":"丸子汤","operation":"煮丸子","resource":"WOK","start":35,"end":45,"duration":10,"order":"ORDER-丸子汤"}],"dependencies":[{"id":"A-steam-plate","from":"A-steam","to":"A-plate","anchor":"END","minDelay":10,"maxDelay":2147483647},{"id":"A-fry-plate","from":"A-fry","to":"A-plate","anchor":"END","minDelay":5,"maxDelay":2147483647},{"id":"A-peanut-plate","from":"A-peanut","to":"A-plate","anchor":"END","minDelay":15,"maxDelay":2147483647},{"id":"B-prep-fry","from":"B-prep","to":"B-fry","anchor":"END","minDelay":0,"maxDelay":2147483647},{"id":"B-fry-stir","from":"B-fry","to":"B-stir","anchor":"END","minDelay":2,"maxDelay":2},{"id":"C-prep-fry","from":"C-prep","to":"C-fry","anchor":"END","minDelay":0,"maxDelay":2147483647},{"id":"C-fry-steam","from":"C-fry","to":"C-steam","anchor":"END","minDelay":0,"maxDelay":2147483647},{"id":"D-prep-fry","from":"D-prep","to":"D-fry","anchor":"END","minDelay":0,"maxDelay":2147483647},{"id":"D-fry-stir","from":"D-fry","to":"D-stir","anchor":"END","minDelay":0,"maxDelay":2147483647},{"id":"E-steam-prep","from":"E-steam","to":"E-prep","anchor":"END","minDelay":0,"maxDelay":2147483647},{"id":"F-prep-steam","from":"F-prep","to":"F-steam","anchor":"END","minDelay":0,"maxDelay":2147483647},{"id":"F-prep-fry","from":"F-prep","to":"F-fry","anchor":"END","minDelay":0,"maxDelay":2147483647},{"id":"F-steam-fry","from":"F-steam","to":"F-fry","anchor":"END","minDelay":0,"maxDelay":2147483647},{"id":"F-fry-stir","from":"F-fry","to":"F-stir","anchor":"END","minDelay":0,"maxDelay":0},{"id":"G-prep-fry","from":"G-prep","to":"G-fry","anchor":"START","minDelay":2,"maxDelay":2147483647},{"id":"G-fry-soup","from":"G-fry","to":"G-soup","anchor":"END","minDelay":0,"maxDelay":10}],"calendars":[]}
 ]}
 </script>
 <script>
-const DATA = JSON.parse(document.getElementById('schedule-data').textContent);
-const esc = s => String(s).replace(/[&<"]/g, c => ({'&':'&amp;','<':'&lt;','"':'&quot;'}[c]));
-const badge = ok => `<span class="badge ${ok ? 'pass' : 'fail'}">${ok ? '通过' : '失败'}</span>`;
-const checkRow = (name, errors) => `<div class="check-row">${badge(errors.length === 0)}` +
-  `<span class="check-name">${esc(name)}</span>` +
-  `<span class="check-detail">${errors.length ? esc(errors.slice(0, 3).join('；')) : '无异常'}</span></div>`;
+(function () {
+  "use strict";
 
-function validate(scenario) {
-  const tasks = scenario.tasks, byId = new Map(tasks.map(t => [t.id, t]));
-  const overlap = [], windowErrors = [], depErrors = [], barErrors = [];
-  for (const res of scenario.resources) {
-    const list = tasks.filter(t => t.resource === res.id).sort((a, b) => a.start - b.start);
-    for (let i = 1; i < list.length; i++) {
-      if (list[i - 1].end > list[i].start) {
-        overlap.push(`${list[i - 1].id} 与 ${list[i].id} 在 ${res.name} 重叠`);
+  const DATA = JSON.parse(document.getElementById("schedule-data").textContent);
+  const BAR_COLORS = ["#0969da", "#1a7f37", "#cf222e", "#8250df", "#bf3989", "#9a6700", "#0e7490", "#57606a"];
+  const esc = s => String(s).replace(/[&<"]/g, c => ({ "&": "&amp;", "<": "&lt;", '"': "&quot;" }[c]));
+  const clone = o => JSON.parse(JSON.stringify(o));
+  const pct = (minute, horizon) => (100 * minute / horizon).toFixed(3);
+  const cssEscape = id => (window.CSS && CSS.escape ? CSS.escape(id) : String(id).replace(/"/g, '\\"'));
+
+  const state = {
+    scenarios: DATA.scenarios.map(s => {
+      const copy = clone(s);
+      const original = new Map(copy.tasks.map(t => [t.id,
+        { start: t.start, end: t.end, duration: t.duration, resource: t.resource }]));
+      const initialTardiness = computeTardiness(copy.tasks, copy.orders);
+      const initialOnTime = countOnTime(copy.tasks, copy.orders);
+      return { ...copy, original, initialTardiness, initialOnTime,
+        view: { zoom: 1, group: "resource", orderFilter: "", statusFilter: "all", renderedGroup: "resource" } };
+    }),
+    active: 0,
+    selectedId: null,
+    drag: null,
+    toastTimer: null
+  };
+
+  function sectionOf(index) { return document.getElementById("scenario-" + index); }
+  function activeScenario() { return state.scenarios[state.active]; }
+  function resourceName(s, id) {
+    const r = s.resources.find(x => x.id === id);
+    return r ? r.name : id;
+  }
+  function orderDue(s, orderId) {
+    const o = s.orders.find(x => x.id === orderId);
+    return o ? o.due : 0;
+  }
+  function computeTardiness(tasks, orders) {
+    let total = 0;
+    for (const o of orders) {
+      const ends = tasks.filter(t => t.order === o.id).map(t => t.end);
+      if (ends.length) total += Math.max(0, Math.max(...ends) - o.due) * o.weight;
+    }
+    return total;
+  }
+  function countOnTime(tasks, orders) {
+    let count = 0;
+    for (const o of orders) {
+      const ends = tasks.filter(t => t.order === o.id).map(t => t.end);
+      if (ends.length && Math.max(...ends) <= o.due) count++;
+    }
+    return count;
+  }
+
+  function analyze(s) {
+    const tasks = s.tasks;
+    const byId = new Map(tasks.map(t => [t.id, t]));
+    const overlap = [], windowErrors = [], depErrors = [], barErrors = [];
+    const conflicts = new Set();
+    const section = sectionOf(s.index);
+
+    for (const res of s.resources) {
+      const list = tasks.filter(t => t.resource === res.id).sort((a, b) => a.start - b.start);
+      for (let i = 1; i < list.length; i++) {
+        if (list[i - 1].end > list[i].start) {
+          overlap.push(list[i - 1].id + " 与 " + list[i].id + " 在 " + res.name + " 重叠");
+          conflicts.add(list[i - 1].id);
+          conflicts.add(list[i].id);
+        }
       }
     }
+    const windows = new Map(s.calendars.map(c => [c.resource, c.windows]));
+    for (const t of tasks) {
+      const ws = windows.get(t.resource);
+      if (ws) {
+        const fits = ws.some(([a, b]) => t.start >= a && t.end <= b);
+        if (!fits) {
+          windowErrors.push(t.id + " [" + t.start + "," + t.end + ") 超出工作窗口");
+          conflicts.add(t.id);
+        }
+      }
+      const el = section && section.querySelector('[data-bar="' + cssEscape(t.id) +
+        '"][data-scenario="' + s.index + '"]');
+      if (!el) {
+        barErrors.push("缺少条形 " + t.id);
+        continue;
+      }
+      const left = parseFloat(el.style.left), width = parseFloat(el.style.width);
+      const expectedLeft = t.start / s.horizon * 100;
+      const expectedWidth = (t.end - t.start) / s.horizon * 100;
+      if (Math.abs(left - expectedLeft) > 0.05 || Math.abs(width - expectedWidth) > 0.05) {
+        barErrors.push(t.id + " 坐标与数据不符");
+      }
+    }
+    for (const d of s.dependencies) {
+      const from = byId.get(d.from), to = byId.get(d.to);
+      if (!from || !to) continue;
+      const anchor = d.anchor === "START" ? from.start : from.end;
+      const delay = to.start - anchor;
+      if (delay < d.minDelay || (d.maxDelay < 2147483647 && delay > d.maxDelay)) {
+        depErrors.push(d.id + " 延迟 " + delay + " 超出 [" + d.minDelay + "," + d.maxDelay + "]");
+        conflicts.add(from.id);
+        conflicts.add(to.id);
+      }
+    }
+    const tardiness = computeTardiness(tasks, s.orders);
+    const onTime = countOnTime(tasks, s.orders);
+    const makespan = tasks.reduce((m, t) => Math.max(m, t.end), 0);
+    return { overlap, windowErrors, depErrors, barErrors, conflicts, tardiness,
+      tardinessOk: tardiness === s.totalWeightedTardiness, makespan, onTime,
+      orderCount: s.orders.length };
   }
-  const windows = new Map(scenario.calendars.map(c => [c.resource, c.windows]));
-  for (const t of tasks) {
-    const ws = windows.get(t.resource);
-    if (!ws) continue;
-    const fits = ws.some(([s, e]) => t.start >= s && t.end <= e);
-    if (!fits) windowErrors.push(`${t.id} [${t.start},${t.end}) 超出工作窗口`);
-    const el = document.querySelector(`[data-bar="${CSS.escape(t.id)}"][data-scenario="${scenario.index}"]`);
-    if (!el) { barErrors.push(`缺少条形 ${t.id}`); continue; }
-    const left = parseFloat(el.style.left), width = parseFloat(el.style.width);
-    const expectedLeft = t.start / scenario.horizon * 100;
-    const expectedWidth = (t.end - t.start) / scenario.horizon * 100;
-    if (Math.abs(left - expectedLeft) > 0.05 || Math.abs(width - expectedWidth) > 0.05) {
-      barErrors.push(`${t.id} 坐标与数据不符`);
+
+  function isAdjusted(s) {
+    for (const t of s.tasks) {
+      const orig = s.original.get(t.id);
+      if (!orig || orig.start !== t.start || orig.duration !== t.duration) return true;
+    }
+    return false;
+  }
+
+  const badge = ok => '<span class="badge ' + (ok ? "pass" : "fail") + '">' + (ok ? "通过" : "失败") + "</span>";
+  const checkRow = (name, errors) => '<div class="check-row">' + badge(errors.length === 0) +
+    '<span class="check-name">' + esc(name) + "</span>" +
+    '<span class="check-detail">' + (errors.length ? esc(errors.slice(0, 3).join("；")) : "无异常") + "</span></div>";
+
+  function renderValidation() {
+    let failures = 0;
+    document.getElementById("validation").innerHTML = state.scenarios.map(s => {
+      const a = analyze(s);
+      const rows = [
+        checkRow("同资源任务无重叠", a.overlap),
+        checkRow("任务落在工作窗口内", a.windowErrors),
+        checkRow("工序依赖延迟满足", a.depErrors),
+        checkRow("条形坐标与数据一致", a.barErrors),
+        checkRow("交期逾期统计一致（加权逾期 " + a.tardiness + "）",
+          a.tardinessOk ? [] : ["逾期统计与数据不符"])
+      ];
+      failures += a.overlap.length + a.windowErrors.length + a.depErrors.length +
+        a.barErrors.length + (a.tardinessOk ? 0 : 1);
+      return '<div class="validation-block" data-validation="' + s.index + '">' +
+        '<div style="margin-bottom:6px"><strong>' + esc(s.title) + "</strong>" +
+        (isAdjusted(s) ? ' <span class="badge warn">已交互调整</span>' : "") + "</div>" +
+        rows.join("") +
+        '<p class="check-note">拖拽调整仅用于交互预览与冲突校验，不回写求解分数；点击「恢复求解结果」可还原。</p>' +
+        "</div>";
+    }).join("");
+    const summary = document.getElementById("validation-summary");
+    summary.textContent = failures === 0
+      ? state.scenarios.length + " 个方案全部通过"
+      : failures + " 项约束异常";
+    summary.className = "badge " + (failures === 0 ? "pass" : "fail");
+  }
+  document.getElementById("validation-toggle").addEventListener("click", e => {
+    const panel = document.getElementById("validation");
+    const open = panel.hidden;
+    panel.hidden = !open;
+    e.currentTarget.setAttribute("aria-expanded", String(open));
+    e.currentTarget.textContent = open ? "收起详情" : "展开详情";
+  });
+
+  function updateKpis(s, a) {
+    const section = sectionOf(s.index);
+    if (!section) return;
+    const set = (key, value, changed) => {
+      const el = section.querySelector('[data-kpi="' + key + '"]');
+      if (!el) return;
+      el.textContent = value;
+      el.classList.toggle("changed", !!changed);
+    };
+    set("makespan", a.makespan + " 分钟", a.makespan !== s.makespan);
+    set("onTime", a.onTime + " / " + a.orderCount, a.onTime !== s.initialOnTime);
+    set("tardiness", a.tardiness + " 分钟", a.tardiness !== s.initialTardiness);
+  }
+
+  function createBar(s, t, color) {
+    const bar = document.createElement("div");
+    bar.className = "bar";
+    bar.dataset.bar = t.id;
+    bar.dataset.scenario = String(s.index);
+    bar.tabIndex = 0;
+    bar.title = t.dish + " · " + t.operation + " [" + t.start + ", " + t.end + ")";
+    bar.style.cssText = "left:" + pct(t.start, s.horizon) + "%;width:" +
+      pct(t.duration, s.horizon) + "%;background:" + color;
+    const handle = document.createElement("div");
+    handle.className = "bar-resize";
+    handle.title = "拖动右边缘调整工期";
+    const text = document.createElement("span");
+    text.className = "bar-text";
+    text.textContent = t.dish + " / " + t.operation;
+    bar.append(handle, text);
+    return bar;
+  }
+
+  function rebuildLanes(s) {
+    const section = sectionOf(s.index);
+    const gantt = section.querySelector(".gantt");
+    Array.from(gantt.querySelectorAll(".row:not(.axis-row)")).forEach(el => el.remove());
+    const colorByOrder = new Map(s.orders.map((o, i) => [o.id, BAR_COLORS[i % BAR_COLORS.length]]));
+    const groups = s.view.group === "resource"
+      ? s.resources.map(r => ({ key: r.id, label: r.name, kind: "resource" }))
+      : s.orders.map(o => ({ key: o.id, label: o.name, kind: "order" }));
+
+    for (const info of groups) {
+      const row = document.createElement("div");
+      row.className = "row";
+      row.dataset.lane = info.key;
+      const label = document.createElement("div");
+      label.className = "lane-label";
+      label.textContent = info.label;
+      const track = document.createElement("div");
+      track.className = "lane-track";
+      if (info.kind === "resource") {
+        const calendar = s.calendars.find(c => c.resource === info.key);
+        for (const w of (calendar ? calendar.windows : [])) {
+          const start = Math.min(s.horizon, w[0]), end = Math.min(s.horizon, w[1]);
+          if (end > start) {
+            const band = document.createElement("div");
+            band.className = "window-band";
+            band.style.left = pct(start, s.horizon) + "%";
+            band.style.width = pct(end - start, s.horizon) + "%";
+            track.appendChild(band);
+          }
+        }
+      }
+      for (const t of s.tasks) {
+        if (info.kind === "resource" && t.resource !== info.key) continue;
+        if (info.kind === "order" && t.order !== info.key) continue;
+        track.appendChild(createBar(s, t, colorByOrder.get(t.order) || "#57606a"));
+      }
+      row.append(label, track);
+      gantt.appendChild(row);
     }
   }
-  for (const d of scenario.dependencies) {
-    const from = byId.get(d.from), to = byId.get(d.to);
-    if (!from || !to) continue;
-    const anchor = d.anchor === 'START' ? from.start : from.end;
-    const delay = to.start - anchor;
-    if (delay < d.minDelay || (d.maxDelay < 2147483647 && delay > d.maxDelay)) {
-      depErrors.push(`${d.id} 延迟 ${delay} 超出 [${d.minDelay},${d.maxDelay}]`);
+
+  function applyFilters(s) {
+    const section = sectionOf(s.index);
+    const a = analyze(s);
+    const { orderFilter, statusFilter } = s.view;
+    for (const bar of section.querySelectorAll(".bar")) {
+      const t = s.tasks.find(x => x.id === bar.dataset.bar);
+      let visible = !!t;
+      if (t && orderFilter && t.order !== orderFilter) visible = false;
+      if (t && statusFilter === "late" && t.end <= orderDue(s, t.order)) visible = false;
+      if (t && statusFilter === "ontime" && t.end > orderDue(s, t.order)) visible = false;
+      if (t && statusFilter === "conflict" && !a.conflicts.has(t.id)) visible = false;
+      bar.classList.toggle("is-hidden", !visible);
+      bar.classList.toggle("conflict", a.conflicts.has(bar.dataset.bar));
+      bar.classList.toggle("selected", state.selectedId === bar.dataset.bar);
+    }
+    for (const row of section.querySelectorAll(".row:not(.axis-row)")) {
+      const visible = Array.from(row.querySelectorAll(".bar")).some(b => !b.classList.contains("is-hidden"));
+      row.classList.toggle("is-hidden", !visible);
     }
   }
-  let tardiness = 0;
-  for (const o of scenario.orders) {
-    const ends = tasks.filter(t => t.order === o.id).map(t => t.end);
-    const completion = ends.length ? Math.max(...ends) : 0;
-    tardiness += Math.max(0, completion - o.due) * o.weight;
+
+  function setZoom(s, value) {
+    const v = Math.max(1, Math.min(4, Math.round(value * 4) / 4));
+    s.view.zoom = v;
+    const section = sectionOf(s.index);
+    section.querySelector(".gantt").style.setProperty("--zoom", String(v));
+    section.querySelector("[data-zoom-range]").value = String(v);
+    section.querySelector("[data-zoom-value]").textContent = Math.round(v * 100) + "%";
+    section.querySelector("[data-zoom-out]").disabled = v <= 1;
+    section.querySelector("[data-zoom-in]").disabled = v >= 4;
   }
-  const tardinessOk = tardiness === scenario.totalWeightedTardiness;
-  return [
-    checkRow('同资源任务无重叠', overlap),
-    checkRow('任务落在工作窗口内', windowErrors),
-    checkRow('工序依赖延迟满足', depErrors),
-    checkRow('条形坐标与数据一致', barErrors),
-    checkRow(`交期逾期统计一致（加权逾期 ${tardiness}）`, tardinessOk ? [] : ['逾期统计与数据不符'])
-  ].join('');
-}
-document.getElementById('validation').innerHTML = DATA.scenarios.map(s =>
-  `<div style="margin-bottom:10px"><strong>${esc(s.title)}</strong></div>` + validate(s)).join('');
-document.querySelectorAll('.tab').forEach(tab => tab.addEventListener('click', () => {
-  document.querySelectorAll('.tab').forEach(t => t.setAttribute('aria-selected', 'false'));
-  tab.setAttribute('aria-selected', 'true');
-  document.querySelectorAll('.scenario').forEach(s => s.classList.remove('active'));
-  document.getElementById('scenario-' + tab.dataset.index).classList.add('active');
-}));
+
+  function refresh(s) {
+    if (s.view.renderedGroup !== s.view.group) {
+      rebuildLanes(s);
+      s.view.renderedGroup = s.view.group;
+    }
+    setZoom(s, s.view.zoom);
+    applyFilters(s);
+    updateKpis(s, analyze(s));
+    renderValidation();
+    if (state.selectedId) refreshDetail(state.selectedId);
+  }
+
+  /* 悬停提示与轻量反馈 */
+  const tooltip = document.getElementById("tooltip");
+  const toastEl = document.getElementById("toast");
+  function hideTooltip() { tooltip.classList.remove("show"); }
+  function showTooltip(e, html) {
+    tooltip.innerHTML = html;
+    tooltip.classList.add("show");
+    const w = tooltip.offsetWidth, h = tooltip.offsetHeight;
+    const x = Math.min(e.clientX + 14, window.innerWidth - w - 12);
+    const y = Math.min(e.clientY + 14, window.innerHeight - h - 12);
+    tooltip.style.left = Math.max(8, x) + "px";
+    tooltip.style.top = Math.max(8, y) + "px";
+  }
+  function toast(message) {
+    toastEl.textContent = message;
+    toastEl.classList.add("show");
+    if (state.toastTimer) clearTimeout(state.toastTimer);
+    state.toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2600);
+  }
+  function tooltipHtml(s, t) {
+    const a = analyze(s);
+    const order = s.orders.find(o => o.id === t.order);
+    const status = a.conflicts.has(t.id)
+      ? '<span class="badge fail">存在冲突</span>'
+      : (order && t.end > order.due ? '<span class="badge warn">已逾期</span>' : '<span class="badge pass">正常</span>');
+    return "<strong>" + esc(t.dish) + " / " + esc(t.operation) + "</strong>" +
+      '<div class="tt-row">任务 <b>' + esc(t.id) + "</b> · " + status + "</div>" +
+      '<div class="tt-row">资源 <b>' + esc(resourceName(s, t.resource)) + "</b></div>" +
+      '<div class="tt-row">时间 <b>' + t.start + " → " + t.end + "</b>（" + t.duration + " 分钟）</div>" +
+      (order ? '<div class="tt-row">订单 <b>' + esc(order.name) + "</b> · 交期 " + order.due +
+        " 分钟 · 权重 " + order.weight + "</div>" : "");
+  }
+
+  /* 任务详情抽屉 */
+  const detail = document.getElementById("detail");
+  const backdrop = document.getElementById("detail-backdrop");
+  function closeDetail() {
+    state.selectedId = null;
+    detail.classList.remove("open");
+    backdrop.classList.remove("open");
+    detail.setAttribute("aria-hidden", "true");
+    for (const s of state.scenarios) applyFilters(s);
+  }
+  function refreshDetail(id) {
+    const s = activeScenario();
+    const t = s.tasks.find(x => x.id === id);
+    if (!t) return;
+    const a = analyze(s);
+    const order = s.orders.find(o => o.id === t.order);
+    const deps = s.dependencies.filter(d => d.from === id || d.to === id);
+    const windows = (s.calendars.find(c => c.resource === t.resource) || {}).windows;
+    const fits = !windows || windows.some(([a0, b0]) => t.start >= a0 && t.end <= b0);
+    const status = a.conflicts.has(id) ? '<span class="badge fail">存在约束冲突</span>'
+      : (fits ? '<span class="badge pass">窗口正常</span>' : '<span class="badge fail">超出窗口</span>');
+
+    document.getElementById("detail-title").textContent = t.dish + " / " + t.operation;
+    document.getElementById("detail-sub").textContent = t.id + " · " + resourceName(s, t.resource);
+    const depHtml = deps.length
+      ? '<ul class="detail-list">' + deps.map(d => {
+          const from = s.tasks.find(x => x.id === d.from), to = s.tasks.find(x => x.id === d.to);
+          const anchor = d.anchor === "START" ? from.start : from.end;
+          const delay = to.start - anchor;
+          const ok = delay >= d.minDelay && (d.maxDelay >= 2147483647 || delay <= d.maxDelay);
+          const range = "[" + d.minDelay + "," + (d.maxDelay < 2147483647 ? d.maxDelay : "∞") + "]";
+          return "<li>" + esc(d.id) + "：" + esc(d.from) + (d.anchor === "START" ? "开始" : "结束") +
+            " → " + esc(d.to) + "，实际延迟 " + delay + " / 要求 " + range +
+            (ok ? "" : ' <span class="badge fail">违规</span>') + "</li>";
+        }).join("") + "</ul>"
+      : '<p class="sub">无关联依赖</p>';
+    const windowText = windows && windows.length
+      ? windows.map(w => "[" + w[0] + ", " + w[1] + ")").join("、")
+      : "24×7 全天可用";
+
+    document.getElementById("detail-body").innerHTML =
+      '<dl class="detail-grid">' +
+      "<dt>任务编号</dt><dd>" + esc(t.id) + "</dd>" +
+      "<dt>所属订单</dt><dd>" + (order ? esc(order.name) + "（交期 " + order.due + "，权重 " + order.weight + "）" : "无") + "</dd>" +
+      "<dt>资源</dt><dd>" + esc(resourceName(s, t.resource)) + "</dd>" +
+      "<dt>开始 / 结束</dt><dd>" + t.start + " → " + t.end + " 分钟</dd>" +
+      "<dt>工期</dt><dd>" + t.duration + " 分钟</dd>" +
+      "<dt>校验状态</dt><dd>" + status + "</dd>" +
+      "</dl>" +
+      '<div class="detail-section"><h4>关联依赖（' + deps.length + "）</h4>" + depHtml + "</div>" +
+      '<div class="detail-section"><h4>工作窗口</h4><p class="sub">' + esc(windowText) + "</p></div>";
+    document.getElementById("detail-actions").innerHTML =
+      '<button class="btn" data-detail-shift="-1">左移 1 分钟</button>' +
+      '<button class="btn" data-detail-shift="1">右移 1 分钟</button>' +
+      '<button class="btn" data-detail-reset>恢复此任务</button>';
+  }
+  function openDetail(id) {
+    state.selectedId = id;
+    refreshDetail(id);
+    detail.classList.add("open");
+    backdrop.classList.add("open");
+    detail.setAttribute("aria-hidden", "false");
+    for (const s of state.scenarios) applyFilters(s);
+  }
+  function shiftTask(s, t, delta) {
+    t.start = Math.max(0, Math.min(s.horizon - t.duration, t.start + delta));
+    t.end = t.start + t.duration;
+    const bar = sectionOf(s.index).querySelector('[data-bar="' + cssEscape(t.id) + '"]');
+    if (bar) {
+      bar.style.left = pct(t.start, s.horizon) + "%";
+      bar.style.width = pct(t.duration, s.horizon) + "%";
+      bar.title = t.dish + " · " + t.operation + " [" + t.start + ", " + t.end + ")";
+    }
+    refresh(s);
+  }
+  function resetTask(s, t) {
+    const orig = s.original.get(t.id);
+    if (!orig) return;
+    t.start = orig.start;
+    t.end = orig.end;
+    t.duration = orig.duration;
+    t.resource = orig.resource;
+    refresh(s);
+    toast("已恢复 " + t.id + " 的原始时间");
+  }
+  backdrop.addEventListener("click", closeDetail);
+  document.getElementById("detail-close").addEventListener("click", closeDetail);
+  document.getElementById("detail-actions").addEventListener("click", e => {
+    const s = activeScenario();
+    if (!state.selectedId) return;
+    const t = s.tasks.find(x => x.id === state.selectedId);
+    if (!t) return;
+    const shift = e.target.closest("[data-detail-shift]");
+    if (shift) shiftTask(s, t, Number(shift.dataset.detailShift));
+    if (e.target.closest("[data-detail-reset]")) resetTask(s, t);
+  });
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape" && state.selectedId) closeDetail();
+  });
+
+  /* 交互绑定 */
+  function attachInteractions(section, s) {
+    const gantt = section.querySelector(".gantt");
+    const scroll = section.querySelector(".gantt-scroll");
+    const pill = document.createElement("div");
+    pill.className = "drag-pill";
+    const guide = document.createElement("div");
+    guide.className = "snap-guide";
+    gantt.append(pill, guide);
+
+    function positionFeedback(d) {
+      const rect = d.gantt.getBoundingClientRect();
+      const leftPx = d.task.start / d.scenario.horizon * rect.width;
+      const widthPx = d.task.duration / d.scenario.horizon * rect.width;
+      pill.style.left = (leftPx + widthPx / 2) + "px";
+      pill.style.top = "34px";
+      guide.style.left = (d.mode === "move" ? leftPx : leftPx + widthPx) + "px";
+    }
+
+    gantt.addEventListener("pointerdown", e => {
+      const bar = e.target.closest(".bar");
+      if (!bar || (e.pointerType === "mouse" && e.button !== 0)) return;
+      const t = s.tasks.find(x => x.id === bar.dataset.bar);
+      if (!t) return;
+      e.preventDefault();
+      hideTooltip();
+      try { bar.setPointerCapture(e.pointerId); } catch (ignored) { /* synthetic pointer */ }
+      bar.classList.add("dragging");
+      state.drag = {
+        bar, task: t, scenario: s, pointerId: e.pointerId,
+        mode: e.target.closest(".bar-resize") ? "resize" : "move",
+        startX: e.clientX, origStart: t.start, origDuration: t.duration,
+        moved: false, gantt
+      };
+      pill.textContent = "0 分钟";
+      pill.classList.add("show");
+      guide.classList.add("show");
+      positionFeedback(state.drag);
+    });
+
+    gantt.addEventListener("pointermove", e => {
+      if (!state.drag || state.drag.pointerId !== e.pointerId) return;
+      const d = state.drag;
+      const ppMin = d.gantt.clientWidth / d.scenario.horizon;
+      if (ppMin <= 0) return;
+      if (Math.abs(e.clientX - d.startX) > 3) d.moved = true;
+      const delta = Math.round((e.clientX - d.startX) / ppMin);
+      if (d.mode === "move") {
+        d.task.start = Math.max(0, Math.min(d.scenario.horizon - d.origDuration, d.origStart + delta));
+        d.task.duration = d.origDuration;
+      } else {
+        d.task.start = d.origStart;
+        d.task.duration = Math.max(1, Math.min(d.scenario.horizon - d.origStart, d.origDuration + delta));
+      }
+      d.task.end = d.task.start + d.task.duration;
+      d.bar.style.left = pct(d.task.start, d.scenario.horizon) + "%";
+      d.bar.style.width = pct(d.task.duration, d.scenario.horizon) + "%";
+      d.bar.title = d.task.dish + " · " + d.task.operation + " [" + d.task.start + ", " + d.task.end + ")";
+      const diff = d.mode === "move" ? d.task.start - d.origStart : d.task.duration - d.origDuration;
+      pill.textContent = (diff >= 0 ? "+" : "") + diff + " 分钟 · " + d.task.start + " → " + d.task.end;
+      positionFeedback(d);
+      applyFilters(d.scenario);
+      updateKpis(d.scenario, analyze(d.scenario));
+      renderValidation();
+      if (state.selectedId === d.task.id) refreshDetail(d.task.id);
+    });
+
+    const finishDrag = e => {
+      if (!state.drag || state.drag.pointerId !== e.pointerId) return;
+      const d = state.drag;
+      d.bar.classList.remove("dragging");
+      pill.classList.remove("show");
+      guide.classList.remove("show");
+      state.drag = null;
+      if (!d.moved) {
+        openDetail(d.task.id);
+      } else {
+        const diff = d.mode === "move" ? d.task.start - d.origStart : d.task.duration - d.origDuration;
+        if (diff !== 0) toast("已调整 " + d.task.id + "：" + (diff >= 0 ? "+" : "") + diff + " 分钟（可一键恢复）");
+        applyFilters(d.scenario);
+        updateKpis(d.scenario, analyze(d.scenario));
+        renderValidation();
+      }
+    };
+    gantt.addEventListener("pointerup", finishDrag);
+    gantt.addEventListener("pointercancel", finishDrag);
+
+    gantt.addEventListener("pointerover", e => {
+      if (e.pointerType !== "mouse" || state.drag) return;
+      const bar = e.target.closest(".bar");
+      if (!bar) return;
+      const t = s.tasks.find(x => x.id === bar.dataset.bar);
+      if (t) showTooltip(e, tooltipHtml(s, t));
+    });
+    gantt.addEventListener("pointermove", e => {
+      if (e.pointerType !== "mouse" || state.drag) return;
+      if (tooltip.classList.contains("show")) {
+        const bar = e.target.closest(".bar");
+        if (bar) {
+          const t = s.tasks.find(x => x.id === bar.dataset.bar);
+          if (t) showTooltip(e, tooltipHtml(s, t));
+        } else hideTooltip();
+      }
+    });
+    gantt.addEventListener("pointerout", e => {
+      if (e.pointerType === "mouse" && !e.relatedTarget?.closest?.(".bar")) hideTooltip();
+    });
+    scroll.addEventListener("scroll", hideTooltip);
+
+    gantt.addEventListener("keydown", e => {
+      const bar = e.target.closest(".bar");
+      if (!bar) return;
+      const t = s.tasks.find(x => x.id === bar.dataset.bar);
+      if (!t) return;
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        openDetail(t.id);
+        return;
+      }
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      e.preventDefault();
+      const dir = e.key === "ArrowRight" ? 1 : -1;
+      const delta = dir * (e.shiftKey ? 5 : 1);
+      if (e.altKey) {
+        t.duration = Math.max(1, Math.min(s.horizon - t.start, t.duration + delta));
+        t.end = t.start + t.duration;
+        bar.style.width = pct(t.duration, s.horizon) + "%";
+      } else {
+        shiftTask(s, t, delta);
+        return;
+      }
+      refresh(s);
+    });
+
+    const pointers = new Map();
+    scroll.addEventListener("pointerdown", e => {
+      if (!e.target.closest(".bar")) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    });
+    scroll.addEventListener("pointermove", e => {
+      if (!pointers.has(e.pointerId) || pointers.size < 2) return;
+      const before = Array.from(pointers.values());
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      const after = Array.from(pointers.values());
+      const d0 = Math.hypot(before[0].x - before[1].x, before[0].y - before[1].y);
+      const d1 = Math.hypot(after[0].x - after[1].x, after[0].y - after[1].y);
+      if (d0 > 0 && d1 > 0) setZoom(s, s.view.zoom * d1 / d0);
+    });
+    const dropPointer = e => pointers.delete(e.pointerId);
+    scroll.addEventListener("pointerup", dropPointer);
+    scroll.addEventListener("pointercancel", dropPointer);
+    scroll.addEventListener("wheel", e => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      setZoom(s, s.view.zoom + (e.deltaY < 0 ? 0.25 : -0.25));
+    }, { passive: false });
+  }
+
+  /* 工具栏事件 */
+  function syncToolbar(s, section) {
+    section.querySelectorAll("[data-group]").forEach(btn =>
+      btn.setAttribute("aria-pressed", String(btn.dataset.group === s.view.group)));
+    section.querySelector("[data-filter-order]").value = s.view.orderFilter;
+    section.querySelector("[data-filter-status]").value = s.view.statusFilter;
+    setZoom(s, s.view.zoom);
+  }
+
+  function attachToolbar(section, s) {
+    section.querySelectorAll("[data-group]").forEach(btn =>
+      btn.addEventListener("click", () => { s.view.group = btn.dataset.group; refresh(s); }));
+    section.querySelector("[data-filter-order]").addEventListener("change", e => {
+      s.view.orderFilter = e.target.value; refresh(s);
+    });
+    section.querySelector("[data-filter-status]").addEventListener("change", e => {
+      s.view.statusFilter = e.target.value; refresh(s);
+    });
+    section.querySelector("[data-zoom-out]").addEventListener("click", () => setZoom(s, s.view.zoom - 0.25));
+    section.querySelector("[data-zoom-in]").addEventListener("click", () => setZoom(s, s.view.zoom + 0.25));
+    section.querySelector("[data-zoom-range]").addEventListener("input", e => setZoom(s, Number(e.target.value)));
+    section.querySelector("[data-reset]").addEventListener("click", () => {
+      for (const t of s.tasks) {
+        const orig = s.original.get(t.id);
+        if (orig) Object.assign(t, orig);
+      }
+      s.view.group = "resource";
+      s.view.orderFilter = "";
+      s.view.statusFilter = "all";
+      s.view.zoom = 1;
+      rebuildLanes(s);
+      s.view.renderedGroup = "resource";
+      syncToolbar(s, section);
+      refresh(s);
+      if (state.selectedId) refreshDetail(state.selectedId);
+      toast("已恢复求解结果");
+    });
+    section.querySelector("[data-export]").addEventListener("click", () => {
+      const payload = clone(DATA);
+      const target = payload.scenarios[s.index];
+      target.tasks = clone(s.tasks);
+      target.makespan = s.tasks.reduce((m, t) => Math.max(m, t.end), 0);
+      target.totalWeightedTardiness = computeTardiness(s.tasks, s.orders);
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = "gantt-adjusted-" + s.index + ".json";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+      toast("已导出调整后的排程数据");
+    });
+  }
+
+  state.scenarios.forEach((s, i) => {
+    const section = sectionOf(i);
+    if (!section) return;
+    const orderSelect = section.querySelector("[data-filter-order]");
+    for (const o of s.orders) {
+      const opt = document.createElement("option");
+      opt.value = o.id;
+      opt.textContent = o.name;
+      orderSelect.appendChild(opt);
+    }
+    attachInteractions(section, s);
+    attachToolbar(section, s);
+    syncToolbar(s, section);
+  });
+
+  document.querySelectorAll(".tab").forEach(tab => tab.addEventListener("click", () => {
+    document.querySelectorAll(".tab").forEach(t => t.setAttribute("aria-selected", "false"));
+    tab.setAttribute("aria-selected", "true");
+    document.querySelectorAll(".scenario").forEach(s => s.classList.remove("active"));
+    sectionOf(Number(tab.dataset.index)).classList.add("active");
+    state.active = Number(tab.dataset.index);
+    closeDetail();
+    refresh(activeScenario());
+  }));
+
+  renderValidation();
+})();
+
 </script>
 </body>
 </html>

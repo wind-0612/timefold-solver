@@ -51,74 +51,20 @@ public final class GanttReport {
         Files.writeString(jsonPath, renderJson(scenarios), StandardCharsets.UTF_8);
     }
 
-    /** @return the self-contained HTML chart for the given scenarios. */
+    /** @return the self-contained interactive HTML chart for the given scenarios. */
     public static String renderHtml(List<Scenario> scenarios) {
         var html = new StringBuilder();
         html.append("<!DOCTYPE html>\n<html lang=\"zh-CN\">\n<head>\n<meta charset=\"utf-8\">\n");
         html.append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n");
-        html.append("<title>APS 资源甘特图 · 排产结果</title>\n<style>\n");
-        html.append("""
-                :root {
-                  --bg: #f6f8fa; --surface: #ffffff; --border: #d0d7de;
-                  --fg: #1f2328; --muted: #5f6c82; --accent: #0969da;
-                  --pass-bg: #dafbe1; --pass-fg: #1a7f37;
-                  --fail-bg: #ffebe9; --fail-fg: #cf222e;
-                  --window-bg: #ddf4ff; --track-bg: #f0f3f6;
-                  --lane-w: 148px; --bar-h: 30px;
-                }
-                * { box-sizing: border-box; }
-                body { margin: 0; padding: 24px; background: var(--bg); color: var(--fg);
-                  font: 14px/1.5 system-ui, -apple-system, "Microsoft YaHei", sans-serif; }
-                h1 { font-size: 22px; margin: 0 0 4px; }
-                h2 { font-size: 16px; margin: 0 0 12px; }
-                .sub { color: var(--muted); font-size: 13px; }
-                .card { background: var(--surface); border: 1px solid var(--border);
-                  border-radius: 8px; padding: 16px 20px; margin-bottom: 16px; }
-                .tabs { display: flex; gap: 8px; margin-bottom: 16px; }
-                .tab { border: 1px solid var(--border); background: var(--surface); color: var(--fg);
-                  padding: 7px 16px; border-radius: 6px; cursor: pointer; font: inherit; font-weight: 600; }
-                .tab[aria-selected="true"] { background: var(--accent); color: #ffffff; border-color: var(--accent); }
-                .scenario { display: none; }
-                .scenario.active { display: block; }
-                .kpi { display: flex; flex-wrap: wrap; gap: 24px; margin: 8px 0 16px; }
-                .kpi-item { font-size: 13px; color: var(--muted); }
-                .kpi-item strong { display: block; font-size: 20px; color: var(--fg); font-weight: 700; }
-                .gantt { border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
-                .row { display: flex; border-bottom: 1px solid var(--border); }
-                .row:last-child { border-bottom: 0; }
-                .lane-label { width: var(--lane-w); min-width: var(--lane-w); padding: 0 12px;
-                  display: flex; align-items: center; background: var(--surface);
-                  border-right: 1px solid var(--border); font-weight: 600; font-size: 13px; }
-                .axis-row { height: 34px; background: var(--surface); }
-                .lane-track { position: relative; flex: 1; height: 46px; background: var(--track-bg); }
-                .axis { position: relative; flex: 1; }
-                .tick { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--border); }
-                .tick-label { position: absolute; top: 8px; transform: translateX(3px);
-                  font-size: 11px; color: var(--muted); white-space: nowrap; }
-                .window-band { position: absolute; top: 0; bottom: 0; background: var(--window-bg); }
-                .bar { position: absolute; top: 8px; height: var(--bar-h); border-radius: 4px;
-                  color: #ffffff; font-size: 11px; font-weight: 600; padding: 0 6px;
-                  display: flex; align-items: center; overflow: hidden; white-space: nowrap;
-                  text-overflow: ellipsis; border: 1px solid rgba(0,0,0,0.12); }
-                .due-line { position: absolute; top: 0; bottom: 0; border-left: 2px dashed var(--fail-fg); }
-                .due-tag { position: absolute; top: 2px; transform: translateX(-100%);
-                  padding: 0 4px; font-size: 10px; color: var(--fail-fg); background: var(--surface);
-                  white-space: nowrap; }
-                .table-title { font-size: 14px; font-weight: 700; margin: 18px 0 8px; }
-                table { width: 100%; border-collapse: collapse; font-size: 13px; }
-                th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--border); }
-                th { color: var(--muted); font-weight: 600; background: var(--bg); }
-                .badge { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; font-weight: 600; }
-                .badge.pass { background: var(--pass-bg); color: var(--pass-fg); }
-                .badge.fail { background: var(--fail-bg); color: var(--fail-fg); }
-                .check-row { display: flex; align-items: center; gap: 10px; padding: 4px 0; font-size: 13px; }
-                .check-name { min-width: 230px; }
-                .check-detail { color: var(--muted); font-size: 12px; }
-                """);
+        html.append("<title>APS 资源甘特图 · 交互排程</title>\n<style>\n");
+        html.append(readResource("gantt-interactive.css"));
         html.append("</style>\n</head>\n<body>\n");
-        html.append("<h1>APS 资源甘特图 · 排产结果</h1>\n");
-        html.append("<p class=\"sub\">按资源泳道展示每道工序的开始/结束时刻、订单交期与工作窗口；页面加载时自动校验图表与数据一致性。</p>\n");
-        html.append("<section class=\"card\"><h2>自动校验结果</h2><div id=\"validation\"></div></section>\n");
+        html.append("<h1>APS 资源甘特图 · 交互排程</h1>\n");
+        html.append("<p class=\"sub\">按资源泳道展示每道工序的开始/结束时刻、订单交期与工作窗口；支持拖拽调整、时间轴缩放、筛选分组与实时约束校验。</p>\n");
+        html.append("<section class=\"card check-card\"><div class=\"check-head\"><h2>自动校验结果</h2>");
+        html.append("<span class=\"badge pass\" id=\"validation-summary\">校验中</span>");
+        html.append("<button class=\"btn\" type=\"button\" id=\"validation-toggle\" aria-expanded=\"false\">展开详情</button>");
+        html.append("</div><div id=\"validation\" hidden></div></section>\n");
         html.append("<nav class=\"tabs\" role=\"tablist\">\n");
         for (var i = 0; i < scenarios.size(); i++) {
             html.append("<button class=\"tab\" role=\"tab\" data-index=\"").append(i)
@@ -130,78 +76,31 @@ public final class GanttReport {
         for (var i = 0; i < scenarios.size(); i++) {
             appendScenario(html, scenarios.get(i), i);
         }
+        html.append("<div class=\"detail-backdrop\" id=\"detail-backdrop\"></div>\n");
+        html.append(
+                "<aside class=\"detail\" id=\"detail\" role=\"dialog\" aria-modal=\"true\" aria-label=\"任务详情\" aria-hidden=\"true\">\n");
+        html.append(
+                "<div class=\"detail-head\"><div><h3 id=\"detail-title\"></h3><div class=\"sub\" id=\"detail-sub\"></div></div>");
+        html.append("<button class=\"btn icon\" id=\"detail-close\" aria-label=\"关闭详情\">×</button></div>\n");
+        html.append("<div class=\"detail-body\" id=\"detail-body\"></div>\n");
+        html.append("<div class=\"detail-actions\" id=\"detail-actions\"></div>\n</aside>\n");
+        html.append("<div class=\"tooltip\" id=\"tooltip\" role=\"tooltip\"></div>\n");
+        html.append("<div class=\"toast\" id=\"toast\" role=\"status\" aria-live=\"polite\"></div>\n");
         html.append("<script id=\"schedule-data\" type=\"application/json\">")
                 .append(renderJson(scenarios)).append("</script>\n");
-        html.append("<script>\n");
-        html.append("""
-                const DATA = JSON.parse(document.getElementById('schedule-data').textContent);
-                const esc = s => String(s).replace(/[&<"]/g, c => ({'&':'&amp;','<':'&lt;','"':'&quot;'}[c]));
-                const badge = ok => `<span class="badge ${ok ? 'pass' : 'fail'}">${ok ? '通过' : '失败'}</span>`;
-                const checkRow = (name, errors) => `<div class="check-row">${badge(errors.length === 0)}` +
-                  `<span class="check-name">${esc(name)}</span>` +
-                  `<span class="check-detail">${errors.length ? esc(errors.slice(0, 3).join('；')) : '无异常'}</span></div>`;
-
-                function validate(scenario) {
-                  const tasks = scenario.tasks, byId = new Map(tasks.map(t => [t.id, t]));
-                  const overlap = [], windowErrors = [], depErrors = [], barErrors = [];
-                  for (const res of scenario.resources) {
-                    const list = tasks.filter(t => t.resource === res.id).sort((a, b) => a.start - b.start);
-                    for (let i = 1; i < list.length; i++) {
-                      if (list[i - 1].end > list[i].start) {
-                        overlap.push(`${list[i - 1].id} 与 ${list[i].id} 在 ${res.name} 重叠`);
-                      }
-                    }
-                  }
-                  const windows = new Map(scenario.calendars.map(c => [c.resource, c.windows]));
-                  for (const t of tasks) {
-                    const ws = windows.get(t.resource);
-                    if (!ws) continue;
-                    const fits = ws.some(([s, e]) => t.start >= s && t.end <= e);
-                    if (!fits) windowErrors.push(`${t.id} [${t.start},${t.end}) 超出工作窗口`);
-                    const el = document.querySelector(`[data-bar="${CSS.escape(t.id)}"][data-scenario="${scenario.index}"]`);
-                    if (!el) { barErrors.push(`缺少条形 ${t.id}`); continue; }
-                    const left = parseFloat(el.style.left), width = parseFloat(el.style.width);
-                    const expectedLeft = t.start / scenario.horizon * 100;
-                    const expectedWidth = (t.end - t.start) / scenario.horizon * 100;
-                    if (Math.abs(left - expectedLeft) > 0.05 || Math.abs(width - expectedWidth) > 0.05) {
-                      barErrors.push(`${t.id} 坐标与数据不符`);
-                    }
-                  }
-                  for (const d of scenario.dependencies) {
-                    const from = byId.get(d.from), to = byId.get(d.to);
-                    if (!from || !to) continue;
-                    const anchor = d.anchor === 'START' ? from.start : from.end;
-                    const delay = to.start - anchor;
-                    if (delay < d.minDelay || (d.maxDelay < 2147483647 && delay > d.maxDelay)) {
-                      depErrors.push(`${d.id} 延迟 ${delay} 超出 [${d.minDelay},${d.maxDelay}]`);
-                    }
-                  }
-                  let tardiness = 0;
-                  for (const o of scenario.orders) {
-                    const ends = tasks.filter(t => t.order === o.id).map(t => t.end);
-                    const completion = ends.length ? Math.max(...ends) : 0;
-                    tardiness += Math.max(0, completion - o.due) * o.weight;
-                  }
-                  const tardinessOk = tardiness === scenario.totalWeightedTardiness;
-                  return [
-                    checkRow('同资源任务无重叠', overlap),
-                    checkRow('任务落在工作窗口内', windowErrors),
-                    checkRow('工序依赖延迟满足', depErrors),
-                    checkRow('条形坐标与数据一致', barErrors),
-                    checkRow(`交期逾期统计一致（加权逾期 ${tardiness}）`, tardinessOk ? [] : ['逾期统计与数据不符'])
-                  ].join('');
-                }
-                document.getElementById('validation').innerHTML = DATA.scenarios.map(s =>
-                  `<div style="margin-bottom:10px"><strong>${esc(s.title)}</strong></div>` + validate(s)).join('');
-                document.querySelectorAll('.tab').forEach(tab => tab.addEventListener('click', () => {
-                  document.querySelectorAll('.tab').forEach(t => t.setAttribute('aria-selected', 'false'));
-                  tab.setAttribute('aria-selected', 'true');
-                  document.querySelectorAll('.scenario').forEach(s => s.classList.remove('active'));
-                  document.getElementById('scenario-' + tab.dataset.index).classList.add('active');
-                }));
-                """);
-        html.append("</script>\n</body>\n</html>\n");
+        html.append("<script>\n").append(readResource("gantt-interactive.js")).append("\n</script>\n</body>\n</html>\n");
         return html.toString();
+    }
+
+    private static String readResource(String name) {
+        try (var stream = GanttReport.class.getResourceAsStream(name)) {
+            if (stream == null) {
+                throw new IllegalStateException("Missing Gantt resource: " + name);
+            }
+            return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new IllegalStateException("Cannot read Gantt resource: " + name, e);
+        }
     }
 
     private static void appendScenario(StringBuilder html, Scenario scenario, int index) {
@@ -229,10 +128,12 @@ public final class GanttReport {
         var onTime = deliveries.stream().filter(d -> d.tardinessMinutes() == 0).count();
         html.append("<div class=\"kpi\">");
         appendKpi(html, "求解分数", schedule.getScore() == null ? "-" : schedule.getScore().toString());
-        appendKpi(html, "总工期", schedule.getMakespan() + " 分钟");
-        appendKpi(html, "准时订单", onTime + " / " + deliveries.size());
-        appendKpi(html, "加权逾期", schedule.getTotalWeightedTardiness() + " 分钟");
-        html.append("</div>\n<div class=\"gantt\">\n");
+        appendKpi(html, "makespan", "总工期", schedule.getMakespan() + " 分钟");
+        appendKpi(html, "onTime", "准时订单", onTime + " / " + deliveries.size());
+        appendKpi(html, "tardiness", "加权逾期", schedule.getTotalWeightedTardiness() + " 分钟");
+        html.append("</div>\n");
+        appendToolbar(html, index);
+        html.append("<div class=\"gantt-scroll\">\n<div class=\"gantt\">\n");
 
         html.append("<div class=\"row axis-row\"><div class=\"lane-label\">资源 / 分钟</div><div class=\"axis\">");
         for (var minute = 0; minute <= horizon; minute += step) {
@@ -265,17 +166,18 @@ public final class GanttReport {
                 var tooltip = "%s · %s [%d, %d)".formatted(task.getDishName(), task.getOperationName(),
                         start, start + duration);
                 html.append("<div class=\"bar\" data-bar=\"").append(escape(task.getId()))
-                        .append("\" data-scenario=\"").append(index).append("\" title=\"")
+                        .append("\" data-scenario=\"").append(index).append("\" tabindex=\"0\" title=\"")
                         .append(escape(tooltip)).append("\" style=\"left:")
                         .append(percent(start, horizon)).append("%;width:")
                         .append(percent(duration, horizon)).append("%;background:")
-                        .append(color).append("\">")
+                        .append(color).append("\"><div class=\"bar-resize\" title=\"拖动右边缘调整工期\"></div>")
+                        .append("<span class=\"bar-text\">")
                         .append(escape(task.getDishName())).append(" / ").append(escape(task.getOperationName()))
-                        .append("</div>");
+                        .append("</span></div>");
             }
             html.append("</div></div>\n");
         }
-        html.append("</div>\n");
+        html.append("</div>\n</div>\n");
 
         var earliestDue = schedule.getOrderList().stream().mapToInt(ProductionOrder::dueMinute).min().orElse(-1);
         if (earliestDue >= 0 && earliestDue <= horizon) {
@@ -295,9 +197,43 @@ public final class GanttReport {
         html.append("</tbody></table>\n</div></section>\n");
     }
 
+    private static void appendToolbar(StringBuilder html, int index) {
+        html.append("<div class=\"toolbar\" data-toolbar>\n");
+        html.append("<div class=\"tool-group\"><span class=\"tool-label\">分组</span>");
+        html.append("<button class=\"btn\" type=\"button\" data-group=\"resource\" aria-pressed=\"true\">按资源</button>");
+        html.append("<button class=\"btn\" type=\"button\" data-group=\"order\" aria-pressed=\"false\">按订单</button></div>\n");
+        html.append("<div class=\"tool-group\"><label class=\"tool-label\" for=\"filter-order-").append(index)
+                .append("\">订单</label><select class=\"select\" id=\"filter-order-").append(index)
+                .append("\" data-filter-order><option value=\"\">全部订单</option></select></div>\n");
+        html.append("<div class=\"tool-group\"><label class=\"tool-label\" for=\"filter-status-").append(index)
+                .append("\">状态</label><select class=\"select\" id=\"filter-status-").append(index)
+                .append("\" data-filter-status><option value=\"all\">全部任务</option>")
+                .append("<option value=\"ontime\">准时任务</option>")
+                .append("<option value=\"late\">逾期任务</option>")
+                .append("<option value=\"conflict\">存在冲突</option></select></div>\n");
+        html.append("<div class=\"tool-group\"><span class=\"tool-label\">缩放</span>");
+        html.append("<button class=\"btn icon\" type=\"button\" data-zoom-out aria-label=\"缩小时间轴\">−</button>");
+        html.append("<input class=\"zoom-range\" type=\"range\" min=\"1\" max=\"4\" step=\"0.25\" value=\"1\" ")
+                .append("data-zoom-range aria-label=\"时间轴缩放比例\">");
+        html.append("<button class=\"btn icon\" type=\"button\" data-zoom-in aria-label=\"放大时间轴\">+</button>");
+        html.append("<span class=\"zoom-value\" data-zoom-value>100%</span></div>\n");
+        html.append("<div class=\"tool-group\"><button class=\"btn\" type=\"button\" data-reset>恢复求解结果</button>");
+        html.append("<button class=\"btn primary\" type=\"button\" data-export>导出调整数据</button></div>\n");
+        html.append("</div>\n");
+        html.append("<p class=\"hint\"><strong>交互提示：</strong>拖动任务条改开始时间，拖动右边缘改工期；")
+                .append("点击任务查看详情，悬停查看关键信息；支持键盘方向键微调与触屏双指缩放。</p>\n");
+    }
+
     private static void appendKpi(StringBuilder html, String label, String value) {
-        html.append("<div class=\"kpi-item\">").append(escape(label))
-                .append("<strong>").append(escape(value)).append("</strong></div>");
+        appendKpi(html, null, label, value);
+    }
+
+    private static void appendKpi(StringBuilder html, String key, String label, String value) {
+        html.append("<div class=\"kpi-item\">").append(escape(label)).append("<strong");
+        if (key != null) {
+            html.append(" data-kpi=\"").append(escape(key)).append("\"");
+        }
+        html.append(">").append(escape(value)).append("</strong></div>");
     }
 
     private static int[][] calendarWindows(BanquetSchedule schedule, KitchenResource resource) {
