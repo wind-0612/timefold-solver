@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>APS 资源甘特图 · 排产结果</title>
+<style>
+:root {
+  --bg: #f6f8fa; --surface: #ffffff; --border: #d0d7de;
+  --fg: #1f2328; --muted: #5f6c82; --accent: #0969da;
+  --pass-bg: #dafbe1; --pass-fg: #1a7f37;
+  --fail-bg: #ffebe9; --fail-fg: #cf222e;
+  --window-bg: #ddf4ff; --track-bg: #f0f3f6;
+  --lane-w: 148px; --bar-h: 30px;
+}
+* { box-sizing: border-box; }
+body { margin: 0; padding: 24px; background: var(--bg); color: var(--fg);
+  font: 14px/1.5 system-ui, -apple-system, "Microsoft YaHei", sans-serif; }
+h1 { font-size: 22px; margin: 0 0 4px; }
+h2 { font-size: 16px; margin: 0 0 12px; }
+.sub { color: var(--muted); font-size: 13px; }
+.card { background: var(--surface); border: 1px solid var(--border);
+  border-radius: 8px; padding: 16px 20px; margin-bottom: 16px; }
+.tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+.tab { border: 1px solid var(--border); background: var(--surface); color: var(--fg);
+  padding: 7px 16px; border-radius: 6px; cursor: pointer; font: inherit; font-weight: 600; }
+.tab[aria-selected="true"] { background: var(--accent); color: #ffffff; border-color: var(--accent); }
+.scenario { display: none; }
+.scenario.active { display: block; }
+.kpi { display: flex; flex-wrap: wrap; gap: 24px; margin: 8px 0 16px; }
+.kpi-item { font-size: 13px; color: var(--muted); }
+.kpi-item strong { display: block; font-size: 20px; color: var(--fg); font-weight: 700; }
+.gantt { border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.row { display: flex; border-bottom: 1px solid var(--border); }
+.row:last-child { border-bottom: 0; }
+.lane-label { width: var(--lane-w); min-width: var(--lane-w); padding: 0 12px;
+  display: flex; align-items: center; background: var(--surface);
+  border-right: 1px solid var(--border); font-weight: 600; font-size: 13px; }
+.axis-row { height: 34px; background: var(--surface); }
+.lane-track { position: relative; flex: 1; height: 46px; background: var(--track-bg); }
+.axis { position: relative; flex: 1; }
+.tick { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--border); }
+.tick-label { position: absolute; top: 8px; transform: translateX(3px);
+  font-size: 11px; color: var(--muted); white-space: nowrap; }
+.window-band { position: absolute; top: 0; bottom: 0; background: var(--window-bg); }
+.bar { position: absolute; top: 8px; height: var(--bar-h); border-radius: 4px;
+  color: #ffffff; font-size: 11px; font-weight: 600; padding: 0 6px;
+  display: flex; align-items: center; overflow: hidden; white-space: nowrap;
+  text-overflow: ellipsis; border: 1px solid rgba(0,0,0,0.12); }
+.due-line { position: absolute; top: 0; bottom: 0; border-left: 2px dashed var(--fail-fg); }
+.due-tag { position: absolute; top: 2px; transform: translateX(-100%);
+  padding: 0 4px; font-size: 10px; color: var(--fail-fg); background: var(--surface);
+  white-space: nowrap; }
+.table-title { font-size: 14px; font-weight: 700; margin: 18px 0 8px; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--border); }
+th { color: var(--muted); font-weight: 600; background: var(--bg); }
+.badge { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; font-weight: 600; }
+.badge.pass { background: var(--pass-bg); color: var(--pass-fg); }
+.badge.fail { background: var(--fail-bg); color: var(--fail-fg); }
+.check-row { display: flex; align-items: center; gap: 10px; padding: 4px 0; font-size: 13px; }
+.check-name { min-width: 230px; }
+.check-detail { color: var(--muted); font-size: 12px; }
+</style>
+</head>
+<body>
+<h1>APS 资源甘特图 · 排产结果</h1>
+<p class="sub">按资源泳道展示每道工序的开始/结束时刻、订单交期与工作窗口；页面加载时自动校验图表与数据一致性。</p>
+<section class="card"><h2>自动校验结果</h2><div id="validation"></div></section>
+<nav class="tabs" role="tablist">
+<button class="tab" role="tab" data-index="0" aria-selected="true">基础排程：6 道菜</button>
+<button class="tab" role="tab" data-index="1" aria-selected="false">插单排程：增加丸子汤</button>
+</nav>
+<section class="scenario active" id="scenario-0">
+<div class="card">
+<h2>基础排程：6 道菜</h2>
+<div class="kpi"><div class="kpi-item">求解分数<strong>0hard/0medium/-43soft</strong></div><div class="kpi-item">总工期<strong>43 分钟</strong></div><div class="kpi-item">准时订单<strong>6 / 6</strong></div><div class="kpi-item">加权逾期<strong>0 分钟</strong></div></div>
+<div class="gantt">
+<div class="row axis-row"><div class="lane-label">资源 / 分钟</div><div class="axis"><div class="tick" style="left:0.000%"></div><div class="tick-label" style="left:0.000%">0</div><div class="tick" style="left:20.833%"></div><div class="tick-label" style="left:20.833%">10</div><div class="tick" style="left:41.667%"></div><div class="tick-label" style="left:41.667%">20</div><div class="tick" style="left:62.500%"></div><div class="tick-label" style="left:62.500%">30</div><div class="tick" style="left:83.333%"></div><div class="tick-label" style="left:83.333%">40</div></div></div>
+<div class="row"><div class="lane-label">炒锅</div><div class="lane-track"><div class="bar" data-bar="A-peanut" data-scenario="0" title="凉菜拼盘 · 煮花生米 [0, 10)" style="left:0.000%;width:20.833%;background:#0969da">凉菜拼盘 / 煮花生米</div><div class="bar" data-bar="B-stir" data-scenario="0" title="糖醋里脊 · 炒里脊 [18, 23)" style="left:37.500%;width:10.417%;background:#1a7f37">糖醋里脊 / 炒里脊</div><div class="bar" data-bar="D-stir" data-scenario="0" title="宫保鸡丁 · 炒鸡丁 [31, 43)" style="left:64.583%;width:25.000%;background:#8250df">宫保鸡丁 / 炒鸡丁</div><div class="bar" data-bar="F-stir" data-scenario="0" title="锅巴肉片 · 炒菜 [23, 31)" style="left:47.917%;width:16.667%;background:#9a6700">锅巴肉片 / 炒菜</div></div></div>
+<div class="row"><div class="lane-label">炸锅</div><div class="lane-track"><div class="bar" data-bar="A-fry" data-scenario="0" title="凉菜拼盘 · 炸排骨 [0, 8)" style="left:0.000%;width:16.667%;background:#0969da">凉菜拼盘 / 炸排骨</div><div class="bar" data-bar="B-fry" data-scenario="0" title="糖醋里脊 · 炸里脊 [8, 16)" style="left:16.667%;width:16.667%;background:#1a7f37">糖醋里脊 / 炸里脊</div><div class="bar" data-bar="C-fry" data-scenario="0" title="西湖醋鱼 · 煎鱼 [28, 33)" style="left:58.333%;width:10.417%;background:#cf222e">西湖醋鱼 / 煎鱼</div><div class="bar" data-bar="D-fry" data-scenario="0" title="宫保鸡丁 · 炸鸡丁 [23, 28)" style="left:47.917%;width:10.417%;background:#8250df">宫保鸡丁 / 炸鸡丁</div><div class="bar" data-bar="F-fry" data-scenario="0" title="锅巴肉片 · 炸肉 [18, 23)" style="left:37.500%;width:10.417%;background:#9a6700">锅巴肉片 / 炸肉</div></div></div>
+<div class="row"><div class="lane-label">蒸锅</div><div class="lane-track"><div class="bar" data-bar="A-steam" data-scenario="0" title="凉菜拼盘 · 蒸腊肉 [0, 6)" style="left:0.000%;width:12.500%;background:#0969da">凉菜拼盘 / 蒸腊肉</div><div class="bar" data-bar="C-steam" data-scenario="0" title="西湖醋鱼 · 蒸鱼 [33, 43)" style="left:68.750%;width:20.833%;background:#cf222e">西湖醋鱼 / 蒸鱼</div><div class="bar" data-bar="E-steam" data-scenario="0" title="清蒸河蟹 · 蒸螃蟹 [18, 33)" style="left:37.500%;width:31.250%;background:#bf3989">清蒸河蟹 / 蒸螃蟹</div><div class="bar" data-bar="F-steam" data-scenario="0" title="锅巴肉片 · 蒸锅巴 [10, 18)" style="left:20.833%;width:16.667%;background:#9a6700">锅巴肉片 / 蒸锅巴</div></div></div>
+<div class="row"><div class="lane-label">配菜员</div><div class="lane-track"><div class="bar" data-bar="A-plate" data-scenario="0" title="凉菜拼盘 · 凉菜装盘 [27, 32)" style="left:56.250%;width:10.417%;background:#0969da">凉菜拼盘 / 凉菜装盘</div><div class="bar" data-bar="B-prep" data-scenario="0" title="糖醋里脊 · 配菜 [0, 5)" style="left:0.000%;width:10.417%;background:#1a7f37">糖醋里脊 / 配菜</div><div class="bar" data-bar="C-prep" data-scenario="0" title="西湖醋鱼 · 配菜 [20, 27)" style="left:41.667%;width:14.583%;background:#cf222e">西湖醋鱼 / 配菜</div><div class="bar" data-bar="D-prep" data-scenario="0" title="宫保鸡丁 · 配菜 [10, 20)" style="left:20.833%;width:20.833%;background:#8250df">宫保鸡丁 / 配菜</div><div class="bar" data-bar="E-prep" data-scenario="0" title="清蒸河蟹 · 配菜 [33, 38)" style="left:68.750%;width:10.417%;background:#bf3989">清蒸河蟹 / 配菜</div><div class="bar" data-bar="F-prep" data-scenario="0" title="锅巴肉片 · 配菜 [5, 10)" style="left:10.417%;width:10.417%;background:#9a6700">锅巴肉片 / 配菜</div></div></div>
+</div>
+<div class="table-title">订单交付</div>
+<table><thead><tr><th>订单</th><th>完成时刻</th><th>交期</th><th>状态</th></tr></thead><tbody>
+<tr><td>凉菜拼盘</td><td>32 分钟</td><td>120 分钟</td><td>准时</td></tr>
+<tr><td>宫保鸡丁</td><td>43 分钟</td><td>120 分钟</td><td>准时</td></tr>
+<tr><td>清蒸河蟹</td><td>38 分钟</td><td>120 分钟</td><td>准时</td></tr>
+<tr><td>糖醋里脊</td><td>23 分钟</td><td>120 分钟</td><td>准时</td></tr>
+<tr><td>西湖醋鱼</td><td>43 分钟</td><td>120 分钟</td><td>准时</td></tr>
+<tr><td>锅巴肉片</td><td>31 分钟</td><td>120 分钟</td><td>准时</td></tr>
+</tbody></table>
+</div></section>
+<section class="scenario" id="scenario-1">
+<div class="card">
+<h2>插单排程：增加丸子汤</h2>
+<div class="kpi"><div class="kpi-item">求解分数<strong>0hard/0medium/-53soft</strong></div><div class="kpi-item">总工期<strong>53 分钟</strong></div><div class="kpi-item">准时订单<strong>7 / 7</strong></div><div class="kpi-item">加权逾期<strong>0 分钟</strong></div></div>
+<div class="gantt">
+<div class="row axis-row"><div class="lane-label">资源 / 分钟</div><div class="axis"><div class="tick" style="left:0.000%"></div><div class="tick-label" style="left:0.000%">0</div><div class="tick" style="left:17.241%"></div><div class="tick-label" style="left:17.241%">10</div><div class="tick" style="left:34.483%"></div><div class="tick-label" style="left:34.483%">20</div><div class="tick" style="left:51.724%"></div><div class="tick-label" style="left:51.724%">30</div><div class="tick" style="left:68.966%"></div><div class="tick-label" style="left:68.966%">40</div><div class="tick" style="left:86.207%"></div><div class="tick-label" style="left:86.207%">50</div></div></div>
+<div class="row"><div class="lane-label">炒锅</div><div class="lane-track"><div class="bar" data-bar="A-peanut" data-scenario="1" title="凉菜拼盘 · 煮花生米 [0, 10)" style="left:0.000%;width:17.241%;background:#0969da">凉菜拼盘 / 煮花生米</div><div class="bar" data-bar="B-stir" data-scenario="1" title="糖醋里脊 · 炒里脊 [18, 23)" style="left:31.034%;width:8.621%;background:#1a7f37">糖醋里脊 / 炒里脊</div><div class="bar" data-bar="D-stir" data-scenario="1" title="宫保鸡丁 · 炒鸡丁 [23, 35)" style="left:39.655%;width:20.690%;background:#8250df">宫保鸡丁 / 炒鸡丁</div><div class="bar" data-bar="F-stir" data-scenario="1" title="锅巴肉片 · 炒菜 [45, 53)" style="left:77.586%;width:13.793%;background:#9a6700">锅巴肉片 / 炒菜</div><div class="bar" data-bar="G-soup" data-scenario="1" title="丸子汤 · 煮丸子 [35, 45)" style="left:60.345%;width:17.241%;background:#0e7490">丸子汤 / 煮丸子</div></div></div>
+<div class="row"><div class="lane-label">炸锅</div><div class="lane-track"><div class="bar" data-bar="A-fry" data-scenario="1" title="凉菜拼盘 · 炸排骨 [0, 8)" style="left:0.000%;width:13.793%;background:#0969da">凉菜拼盘 / 炸排骨</div><div class="bar" data-bar="B-fry" data-scenario="1" title="糖醋里脊 · 炸里脊 [8, 16)" style="left:13.793%;width:13.793%;background:#1a7f37">糖醋里脊 / 炸里脊</div><div class="bar" data-bar="C-fry" data-scenario="1" title="西湖醋鱼 · 煎鱼 [35, 40)" style="left:60.345%;width:8.621%;background:#cf222e">西湖醋鱼 / 煎鱼</div><div class="bar" data-bar="D-fry" data-scenario="1" title="宫保鸡丁 · 炸鸡丁 [16, 21)" style="left:27.586%;width:8.621%;background:#8250df">宫保鸡丁 / 炸鸡丁</div><div class="bar" data-bar="F-fry" data-scenario="1" title="锅巴肉片 · 炸肉 [40, 45)" style="left:68.966%;width:8.621%;background:#9a6700">锅巴肉片 / 炸肉</div><div class="bar" data-bar="G-fry" data-scenario="1" title="丸子汤 · 炸丸子 [21, 34)" style="left:36.207%;width:22.414%;background:#0e7490">丸子汤 / 炸丸子</div></div></div>
+<div class="row"><div class="lane-label">蒸锅</div><div class="lane-track"><div class="bar" data-bar="A-steam" data-scenario="1" title="凉菜拼盘 · 蒸腊肉 [0, 6)" style="left:0.000%;width:10.345%;background:#0969da">凉菜拼盘 / 蒸腊肉</div><div class="bar" data-bar="C-steam" data-scenario="1" title="西湖醋鱼 · 蒸鱼 [40, 50)" style="left:68.966%;width:17.241%;background:#cf222e">西湖醋鱼 / 蒸鱼</div><div class="bar" data-bar="E-steam" data-scenario="1" title="清蒸河蟹 · 蒸螃蟹 [6, 21)" style="left:10.345%;width:25.862%;background:#bf3989">清蒸河蟹 / 蒸螃蟹</div><div class="bar" data-bar="F-steam" data-scenario="1" title="锅巴肉片 · 蒸锅巴 [28, 36)" style="left:48.276%;width:13.793%;background:#9a6700">锅巴肉片 / 蒸锅巴</div></div></div>
+<div class="row"><div class="lane-label">配菜员</div><div class="lane-track"><div class="bar" data-bar="A-plate" data-scenario="1" title="凉菜拼盘 · 凉菜装盘 [40, 45)" style="left:68.966%;width:8.621%;background:#0969da">凉菜拼盘 / 凉菜装盘</div><div class="bar" data-bar="B-prep" data-scenario="1" title="糖醋里脊 · 配菜 [0, 5)" style="left:0.000%;width:8.621%;background:#1a7f37">糖醋里脊 / 配菜</div><div class="bar" data-bar="C-prep" data-scenario="1" title="西湖醋鱼 · 配菜 [28, 35)" style="left:48.276%;width:12.069%;background:#cf222e">西湖醋鱼 / 配菜</div><div class="bar" data-bar="D-prep" data-scenario="1" title="宫保鸡丁 · 配菜 [5, 15)" style="left:8.621%;width:17.241%;background:#8250df">宫保鸡丁 / 配菜</div><div class="bar" data-bar="E-prep" data-scenario="1" title="清蒸河蟹 · 配菜 [35, 40)" style="left:60.345%;width:8.621%;background:#bf3989">清蒸河蟹 / 配菜</div><div class="bar" data-bar="F-prep" data-scenario="1" title="锅巴肉片 · 配菜 [23, 28)" style="left:39.655%;width:8.621%;background:#9a6700">锅巴肉片 / 配菜</div><div class="bar" data-bar="G-prep" data-scenario="1" title="丸子汤 · 配菜 [15, 23)" style="left:25.862%;width:13.793%;background:#0e7490">丸子汤 / 配菜</div></div></div>
+</div>
+<div class="table-title">订单交付</div>
+<table><thead><tr><th>订单</th><th>完成时刻</th><th>交期</th><th>状态</th></tr></thead><tbody>
+<tr><td>丸子汤</td><td>45 分钟</td><td>120 分钟</td><td>准时</td></tr>
+<tr><td>凉菜拼盘</td><td>45 分钟</td><td>120 分钟</td><td>准时</td></tr>
+<tr><td>宫保鸡丁</td><td>35 分钟</td><td>120 分钟</td><td>准时</td></tr>
+<tr><td>清蒸河蟹</td><td>40 分钟</td><td>120 分钟</td><td>准时</td></tr>
+<tr><td>糖醋里脊</td><td>23 分钟</td><td>120 分钟</td><td>准时</td></tr>
+<tr><td>西湖醋鱼</td><td>50 分钟</td><td>120 分钟</td><td>准时</td></tr>
+<tr><td>锅巴肉片</td><td>53 分钟</td><td>120 分钟</td><td>准时</td></tr>
+</tbody></table>
+</div></section>
+<script id="schedule-data" type="application/json">{"scenarios":[
+{"index":0,"title":"基础排程：6 道菜","horizon":48,"makespan":43,"totalWeightedTardiness":0,"resources":[{"id":"STEAMER","name":"蒸锅"},{"id":"FRYER","name":"炸锅"},{"id":"WOK","name":"炒锅"},{"id":"PREPARATION","name":"配菜员"}],"orders":[{"id":"ORDER-凉菜拼盘","name":"凉菜拼盘","due":120,"weight":1},{"id":"ORDER-糖醋里脊","name":"糖醋里脊","due":120,"weight":1},{"id":"ORDER-西湖醋鱼","name":"西湖醋鱼","due":120,"weight":1},{"id":"ORDER-宫保鸡丁","name":"宫保鸡丁","due":120,"weight":1},{"id":"ORDER-清蒸河蟹","name":"清蒸河蟹","due":120,"weight":1},{"id":"ORDER-锅巴肉片","name":"锅巴肉片","due":120,"weight":1}],"tasks":[{"id":"A-steam","dish":"凉菜拼盘","operation":"蒸腊肉","resource":"STEAMER","start":0,"end":6,"duration":6,"order":"ORDER-凉菜拼盘"},{"id":"A-fry","dish":"凉菜拼盘","operation":"炸排骨","resource":"FRYER","start":0,"end":8,"duration":8,"order":"ORDER-凉菜拼盘"},{"id":"A-peanut","dish":"凉菜拼盘","operation":"煮花生米","resource":"WOK","start":0,"end":10,"duration":10,"order":"ORDER-凉菜拼盘"},{"id":"A-plate","dish":"凉菜拼盘","operation":"凉菜装盘","resource":"PREPARATION","start":27,"end":32,"duration":5,"order":"ORDER-凉菜拼盘"},{"id":"B-prep","dish":"糖醋里脊","operation":"配菜","resource":"PREPARATION","start":0,"end":5,"duration":5,"order":"ORDER-糖醋里脊"},{"id":"B-fry","dish":"糖醋里脊","operation":"炸里脊","resource":"FRYER","start":8,"end":16,"duration":8,"order":"ORDER-糖醋里脊"},{"id":"B-stir","dish":"糖醋里脊","operation":"炒里脊","resource":"WOK","start":18,"end":23,"duration":5,"order":"ORDER-糖醋里脊"},{"id":"C-prep","dish":"西湖醋鱼","operation":"配菜","resource":"PREPARATION","start":20,"end":27,"duration":7,"order":"ORDER-西湖醋鱼"},{"id":"C-fry","dish":"西湖醋鱼","operation":"煎鱼","resource":"FRYER","start":28,"end":33,"duration":5,"order":"ORDER-西湖醋鱼"},{"id":"C-steam","dish":"西湖醋鱼","operation":"蒸鱼","resource":"STEAMER","start":33,"end":43,"duration":10,"order":"ORDER-西湖醋鱼"},{"id":"D-prep","dish":"宫保鸡丁","operation":"配菜","resource":"PREPARATION","start":10,"end":20,"duration":10,"order":"ORDER-宫保鸡丁"},{"id":"D-fry","dish":"宫保鸡丁","operation":"炸鸡丁","resource":"FRYER","start":23,"end":28,"duration":5,"order":"ORDER-宫保鸡丁"},{"id":"D-stir","dish":"宫保鸡丁","operation":"炒鸡丁","resource":"WOK","start":31,"end":43,"duration":12,"order":"ORDER-宫保鸡丁"},{"id":"E-steam","dish":"清蒸河蟹","operation":"蒸螃蟹","resource":"STEAMER","start":18,"end":33,"duration":15,"order":"ORDER-清蒸河蟹"},{"id":"E-prep","dish":"清蒸河蟹","operation":"配菜","resource":"PREPARATION","start":33,"end":38,"duration":5,"order":"ORDER-清蒸河蟹"},{"id":"F-prep","dish":"锅巴肉片","operation":"配菜","resource":"PREPARATION","start":5,"end":10,"duration":5,"order":"ORDER-锅巴肉片"},{"id":"F-steam","dish":"锅巴肉片","operation":"蒸锅巴","resource":"STEAMER","start":10,"end":18,"duration":8,"order":"ORDER-锅巴肉片"},{"id":"F-fry","dish":"锅巴肉片","operation":"炸肉","resource":"FRYER","start":18,"end":23,"duration":5,"order":"ORDER-锅巴肉片"},{"id":"F-stir","dish":"锅巴肉片","operation":"炒菜","resource":"WOK","start":23,"end":31,"duration":8,"order":"ORDER-锅巴肉片"}],"dependencies":[{"id":"A-steam-plate","from":"A-steam","to":"A-plate","anchor":"END","minDelay":10,"maxDelay":2147483647},{"id":"A-fry-plate","from":"A-fry","to":"A-plate","anchor":"END","minDelay":5,"maxDelay":2147483647},{"id":"A-peanut-plate","from":"A-peanut","to":"A-plate","anchor":"END","minDelay":15,"maxDelay":2147483647},{"id":"B-prep-fry","from":"B-prep","to":"B-fry","anchor":"END","minDelay":0,"maxDelay":2147483647},{"id":"B-fry-stir","from":"B-fry","to":"B-stir","anchor":"END","minDelay":2,"maxDelay":2},{"id":"C-prep-fry","from":"C-prep","to":"C-fry","anchor":"END","minDelay":0,"maxDelay":2147483647},{"id":"C-fry-steam","from":"C-fry","to":"C-steam","anchor":"END","minDelay":0,"maxDelay":2147483647},{"id":"D-prep-fry","from":"D-prep","to":"D-fry","anchor":"END","minDelay":0,"maxDelay":2147483647},{"id":"D-fry-stir","from":"D-fry","to":"D-stir","anchor":"END","minDelay":0,"maxDelay":2147483647},{"id":"E-steam-prep","from":"E-steam","to":"E-prep","anchor":"END","minDelay":0,"maxDelay":2147483647},{"id":"F-prep-steam","from":"F-prep","to":"F-steam","anchor":"END","minDelay":0,"maxDelay":2147483647},{"id":"F-prep-fry","from":"F-prep","to":"F-fry","anchor":"END","minDelay":0,"maxDelay":2147483647},{"id":"F-steam-fry","from":"F-steam","to":"F-fry","anchor":"END","minDelay":0,"maxDelay":2147483647},{"id":"F-fry-stir","from":"F-fry","to":"F-stir","anchor":"END","minDelay":0,"maxDelay":0}],"calendars":[]},
+{"index":1,"title":"插单排程：增加丸子汤","horizon":58,"makespan":53,"totalWeightedTardiness":0,"resources":[{"id":"STEAMER","name":"蒸锅"},{"id":"FRYER","name":"炸锅"},{"id":"WOK","name":"炒锅"},{"id":"PREPARATION","name":"配菜员"}],"orders":[{"id":"ORDER-凉菜拼盘","name":"凉菜拼盘","due":120,"weight":1},{"id":"ORDER-糖醋里脊","name":"糖醋里脊","due":120,"weight":1},{"id":"ORDER-西湖醋鱼","name":"西湖醋鱼","due":120,"weight":1},{"id":"ORDER-宫保鸡丁","name":"宫保鸡丁","due":120,"weight":1},{"id":"ORDER-清蒸河蟹","name":"清蒸河蟹","due":120,"weight":1},{"id":"ORDER-锅巴肉片","name":"锅巴肉片","due":120,"weight":1},{"id":"ORDER-丸子汤","name":"丸子汤","due":120,"weight":1}],"tasks":[{"id":"A-steam","dish":"凉菜拼盘","operation":"蒸腊肉","resource":"STEAMER","start":0,"end":6,"duration":6,"order":"ORDER-凉菜拼盘"},{"id":"A-fry","dish":"凉菜拼盘","operation":"炸排骨","resource":"FRYER","start":0,"end":8,"duration":8,"order":"ORDER-凉菜拼盘"},{"id":"A-peanut","dish":"凉菜拼盘","operation":"煮花生米","resource":"WOK","start":0,"end":10,"duration":10,"order":"ORDER-凉菜拼盘"},{"id":"A-plate","dish":"凉菜拼盘","operation":"凉菜装盘","resource":"PREPARATION","start":40,"end":45,"duration":5,"order":"ORDER-凉菜拼盘"},{"id":"B-prep","dish":"糖醋里脊","operation":"配菜","resource":"PREPARATION","start":0,"end":5,"duration":5,"order":"ORDER-糖醋里脊"},{"id":"B-fry","dish":"糖醋里脊","operation":"炸里脊","resource":"FRYER","start":8,"end":16,"duration":8,"order":"ORDER-糖醋里脊"},{"id":"B-stir","dish":"糖醋里脊","operation":"炒里脊","resource":"WOK","start":18,"end":23,"duration":5,"order":"ORDER-糖醋里脊"},{"id":"C-prep","dish":"西湖醋鱼","operation":"配菜","resource":"PREPARATION","start":28,"end":35,"duration":7,"order":"ORDER-西湖醋鱼"},{"id":"C-fry","dish":"西湖醋鱼","operation":"煎鱼","resource":"FRYER","start":35,"end":40,"duration":5,"order":"ORDER-西湖醋鱼"},{"id":"C-steam","dish":"西湖醋鱼","operation":"蒸鱼","resource":"STEAMER","start":40,"end":50,"duration":10,"order":"ORDER-西湖醋鱼"},{"id":"D-prep","dish":"宫保鸡丁","operation":"配菜","resource":"PREPARATION","start":5,"end":15,"duration":10,"order":"ORDER-宫保鸡丁"},{"id":"D-fry","dish":"宫保鸡丁","operation":"炸鸡丁","resource":"FRYER","start":16,"end":21,"duration":5,"order":"ORDER-宫保鸡丁"},{"id":"D-stir","dish":"宫保鸡丁","operation":"炒鸡丁","resource":"WOK","start":23,"end":35,"duration":12,"order":"ORDER-宫保鸡丁"},{"id":"E-steam","dish":"清蒸河蟹","operation":"蒸螃蟹","resource":"STEAMER","start":6,"end":21,"duration":15,"order":"ORDER-清蒸河蟹"},{"id":"E-prep","dish":"清蒸河蟹","operation":"配菜","resource":"PREPARATION","start":35,"end":40,"duration":5,"order":"ORDER-清蒸河蟹"},{"id":"F-prep","dish":"锅巴肉片","operation":"配菜","resource":"PREPARATION","start":23,"end":28,"duration":5,"order":"ORDER-锅巴肉片"},{"id":"F-steam","dish":"锅巴肉片","operation":"蒸锅巴","resource":"STEAMER","start":28,"end":36,"duration":8,"order":"ORDER-锅巴肉片"},{"id":"F-fry","dish":"锅巴肉片","operation":"炸肉","resource":"FRYER","start":40,"end":45,"duration":5,"order":"ORDER-锅巴肉片"},{"id":"F-stir","dish":"锅巴肉片","operation":"炒菜","resource":"WOK","start":45,"end":53,"duration":8,"order":"ORDER-锅巴肉片"},{"id":"G-prep","dish":"丸子汤","operation":"配菜","resource":"PREPARATION","start":15,"end":23,"duration":8,"order":"ORDER-丸子汤"},{"id":"G-fry","dish":"丸子汤","operation":"炸丸子","resource":"FRYER","start":21,"end":34,"duration":13,"order":"ORDER-丸子汤"},{"id":"G-soup","dish":"丸子汤","operation":"煮丸子","resource":"WOK","start":35,"end":45,"duration":10,"order":"ORDER-丸子汤"}],"dependencies":[{"id":"A-steam-plate","from":"A-steam","to":"A-plate","anchor":"END","minDelay":10,"maxDelay":2147483647},{"id":"A-fry-plate","from":"A-fry","to":"A-plate","anchor":"END","minDelay":5,"maxDelay":2147483647},{"id":"A-peanut-plate","from":"A-peanut","to":"A-plate","anchor":"END","minDelay":15,"maxDelay":2147483647},{"id":"B-prep-fry","from":"B-prep","to":"B-fry","anchor":"END","minDelay":0,"maxDelay":2147483647},{"id":"B-fry-stir","from":"B-fry","to":"B-stir","anchor":"END","minDelay":2,"maxDelay":2},{"id":"C-prep-fry","from":"C-prep","to":"C-fry","anchor":"END","minDelay":0,"maxDelay":2147483647},{"id":"C-fry-steam","from":"C-fry","to":"C-steam","anchor":"END","minDelay":0,"maxDelay":2147483647},{"id":"D-prep-fry","from":"D-prep","to":"D-fry","anchor":"END","minDelay":0,"maxDelay":2147483647},{"id":"D-fry-stir","from":"D-fry","to":"D-stir","anchor":"END","minDelay":0,"maxDelay":2147483647},{"id":"E-steam-prep","from":"E-steam","to":"E-prep","anchor":"END","minDelay":0,"maxDelay":2147483647},{"id":"F-prep-steam","from":"F-prep","to":"F-steam","anchor":"END","minDelay":0,"maxDelay":2147483647},{"id":"F-prep-fry","from":"F-prep","to":"F-fry","anchor":"END","minDelay":0,"maxDelay":2147483647},{"id":"F-steam-fry","from":"F-steam","to":"F-fry","anchor":"END","minDelay":0,"maxDelay":2147483647},{"id":"F-fry-stir","from":"F-fry","to":"F-stir","anchor":"END","minDelay":0,"maxDelay":0},{"id":"G-prep-fry","from":"G-prep","to":"G-fry","anchor":"START","minDelay":2,"maxDelay":2147483647},{"id":"G-fry-soup","from":"G-fry","to":"G-soup","anchor":"END","minDelay":0,"maxDelay":10}],"calendars":[]}
+]}
+</script>
+<script>
+const DATA = JSON.parse(document.getElementById('schedule-data').textContent);
+const esc = s => String(s).replace(/[&<"]/g, c => ({'&':'&amp;','<':'&lt;','"':'&quot;'}[c]));
+const badge = ok => `<span class="badge ${ok ? 'pass' : 'fail'}">${ok ? '通过' : '失败'}</span>`;
+const checkRow = (name, errors) => `<div class="check-row">${badge(errors.length === 0)}` +
+  `<span class="check-name">${esc(name)}</span>` +
+  `<span class="check-detail">${errors.length ? esc(errors.slice(0, 3).join('；')) : '无异常'}</span></div>`;
+
+function validate(scenario) {
+  const tasks = scenario.tasks, byId = new Map(tasks.map(t => [t.id, t]));
+  const overlap = [], windowErrors = [], depErrors = [], barErrors = [];
+  for (const res of scenario.resources) {
+    const list = tasks.filter(t => t.resource === res.id).sort((a, b) => a.start - b.start);
+    for (let i = 1; i < list.length; i++) {
+      if (list[i - 1].end > list[i].start) {
+        overlap.push(`${list[i - 1].id} 与 ${list[i].id} 在 ${res.name} 重叠`);
+      }
+    }
+  }
+  const windows = new Map(scenario.calendars.map(c => [c.resource, c.windows]));
+  for (const t of tasks) {
+    const ws = windows.get(t.resource);
+    if (!ws) continue;
+    const fits = ws.some(([s, e]) => t.start >= s && t.end <= e);
+    if (!fits) windowErrors.push(`${t.id} [${t.start},${t.end}) 超出工作窗口`);
+    const el = document.querySelector(`[data-bar="${CSS.escape(t.id)}"][data-scenario="${scenario.index}"]`);
+    if (!el) { barErrors.push(`缺少条形 ${t.id}`); continue; }
+    const left = parseFloat(el.style.left), width = parseFloat(el.style.width);
+    const expectedLeft = t.start / scenario.horizon * 100;
+    const expectedWidth = (t.end - t.start) / scenario.horizon * 100;
+    if (Math.abs(left - expectedLeft) > 0.05 || Math.abs(width - expectedWidth) > 0.05) {
+      barErrors.push(`${t.id} 坐标与数据不符`);
+    }
+  }
+  for (const d of scenario.dependencies) {
+    const from = byId.get(d.from), to = byId.get(d.to);
+    if (!from || !to) continue;
+    const anchor = d.anchor === 'START' ? from.start : from.end;
+    const delay = to.start - anchor;
+    if (delay < d.minDelay || (d.maxDelay < 2147483647 && delay > d.maxDelay)) {
+      depErrors.push(`${d.id} 延迟 ${delay} 超出 [${d.minDelay},${d.maxDelay}]`);
+    }
+  }
+  let tardiness = 0;
+  for (const o of scenario.orders) {
+    const ends = tasks.filter(t => t.order === o.id).map(t => t.end);
+    const completion = ends.length ? Math.max(...ends) : 0;
+    tardiness += Math.max(0, completion - o.due) * o.weight;
+  }
+  const tardinessOk = tardiness === scenario.totalWeightedTardiness;
+  return [
+    checkRow('同资源任务无重叠', overlap),
+    checkRow('任务落在工作窗口内', windowErrors),
+    checkRow('工序依赖延迟满足', depErrors),
+    checkRow('条形坐标与数据一致', barErrors),
+    checkRow(`交期逾期统计一致（加权逾期 ${tardiness}）`, tardinessOk ? [] : ['逾期统计与数据不符'])
+  ].join('');
+}
+document.getElementById('validation').innerHTML = DATA.scenarios.map(s =>
+  `<div style="margin-bottom:10px"><strong>${esc(s.title)}</strong></div>` + validate(s)).join('');
+document.querySelectorAll('.tab').forEach(tab => tab.addEventListener('click', () => {
+  document.querySelectorAll('.tab').forEach(t => t.setAttribute('aria-selected', 'false'));
+  tab.setAttribute('aria-selected', 'true');
+  document.querySelectorAll('.scenario').forEach(s => s.classList.remove('active'));
+  document.getElementById('scenario-' + tab.dataset.index).classList.add('active');
+}));
+</script>
+</body>
+</html>

@@ -161,4 +161,13 @@ public final class BanquetSchedule {
         }
         return total;
     }
+
+    /** @return the total weight multiplied late minutes over all orders. */
+    public long getTotalWeightedTardiness() {
+        var total = 0L;
+        for (var delivery : getOrderDeliveries()) {
+            total += (long) delivery.tardinessMinutes() * delivery.order().weight();
+        }
+        return total;
+    }
 }
