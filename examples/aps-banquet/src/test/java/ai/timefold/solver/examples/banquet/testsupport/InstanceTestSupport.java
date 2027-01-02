@@ -4,9 +4,9 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 
-import ai.timefold.solver.examples.banquet.domain.BanquetSchedule;
 import ai.timefold.solver.examples.banquet.domain.DependencyAnchor;
-import ai.timefold.solver.examples.banquet.domain.KitchenResource;
+import ai.timefold.solver.examples.banquet.domain.ProductionResource;
+import ai.timefold.solver.examples.banquet.domain.ProductionSchedule;
 
 /** Builds dense task and resource indices and dependency edges of a planning solution for tests. */
 public final class InstanceTestSupport {
@@ -30,7 +30,7 @@ public final class InstanceTestSupport {
      * @param solution the planning problem
      * @return the duration per task in task list order
      */
-    public static int[] durations(BanquetSchedule solution) {
+    public static int[] durations(ProductionSchedule solution) {
         var tasks = solution.getTaskList();
         var durations = new int[tasks.size()];
         for (var i = 0; i < tasks.size(); i++) {
@@ -43,9 +43,9 @@ public final class InstanceTestSupport {
      * @param solution the planning problem
      * @return the dense resource index per task in task list order
      */
-    public static int[] resources(BanquetSchedule solution) {
+    public static int[] resources(ProductionSchedule solution) {
         var tasks = solution.getTaskList();
-        var resourceById = new HashMap<KitchenResource, Integer>();
+        var resourceById = new HashMap<ProductionResource, Integer>();
         var resources = new int[tasks.size()];
         for (var i = 0; i < tasks.size(); i++) {
             resources[i] = resourceById.computeIfAbsent(tasks.get(i).getResource(), ignored -> resourceById.size());
@@ -70,7 +70,7 @@ public final class InstanceTestSupport {
      * @param durations the duration per task
      * @return the dependency edges between task indices
      */
-    public static Edges edges(BanquetSchedule solution, int[] durations) {
+    public static Edges edges(ProductionSchedule solution, int[] durations) {
         var tasks = solution.getTaskList();
         var indexById = new HashMap<String, Integer>();
         for (var i = 0; i < tasks.size(); i++) {

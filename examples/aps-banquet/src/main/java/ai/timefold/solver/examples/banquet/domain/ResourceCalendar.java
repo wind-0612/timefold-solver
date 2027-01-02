@@ -7,7 +7,7 @@ import ai.timefold.solver.examples.banquet.common.TimeGrid;
 /** Working windows of one exclusive resource, such as a shift pattern and maintenance windows. */
 public final class ResourceCalendar {
 
-    private final KitchenResource resource;
+    private final ProductionResource resource;
     private final int[][] windows;
     private final TimeGrid timeGrid;
 
@@ -15,7 +15,7 @@ public final class ResourceCalendar {
      * @param resource the resource that owns this calendar
      * @param windows sorted, non-overlapping half-open [start, end) working windows
      */
-    public ResourceCalendar(KitchenResource resource, int[][] windows) {
+    public ResourceCalendar(ProductionResource resource, int[][] windows) {
         if (resource == null) {
             throw new IllegalArgumentException("The resource of a calendar must not be null.");
         }
@@ -29,7 +29,7 @@ public final class ResourceCalendar {
     }
 
     /** @return the resource that owns this calendar. */
-    public KitchenResource resource() {
+    public ProductionResource resource() {
         return resource;
     }
 

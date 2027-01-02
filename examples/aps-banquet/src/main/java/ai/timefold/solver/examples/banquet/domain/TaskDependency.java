@@ -11,7 +11,7 @@ public record TaskDependency(String id, String predecessorId, DependencyAnchor p
      * @param successor the successor task
      * @return the violation in minutes, or zero when the dependency is satisfied or a task is unassigned
      */
-    public int violationMinutes(CookingTask predecessor, CookingTask successor) {
+    public int violationMinutes(ProductionTask predecessor, ProductionTask successor) {
         if (predecessor.getStartMinute() == null || successor.getStartMinute() == null) {
             return 0;
         }

@@ -8,10 +8,10 @@ import java.util.List;
 import ai.timefold.solver.core.api.score.HardMediumSoftScore;
 import ai.timefold.solver.core.api.score.stream.test.ConstraintVerifier;
 import ai.timefold.solver.examples.banquet.common.StartTimes;
-import ai.timefold.solver.examples.banquet.domain.BanquetSchedule;
-import ai.timefold.solver.examples.banquet.domain.CookingTask;
-import ai.timefold.solver.examples.banquet.domain.KitchenResource;
 import ai.timefold.solver.examples.banquet.domain.ProductionOrder;
+import ai.timefold.solver.examples.banquet.domain.ProductionResource;
+import ai.timefold.solver.examples.banquet.domain.ProductionSchedule;
+import ai.timefold.solver.examples.banquet.domain.ProductionTask;
 
 import org.junit.jupiter.api.Test;
 
@@ -26,14 +26,14 @@ class OrderTardinessSchedulingTest {
     void mediumScorePrefersTheHighWeightOrderOnTime() {
         var rushOrder = new ProductionOrder("ORDER-R", "加急单", 10, 5);
         var normalOrder = new ProductionOrder("ORDER-N", "普通单", 40, 1);
-        var rushTask = new CookingTask("R-task", "加急单", "烹饪", KitchenResource.FRYER, 8, null);
+        var rushTask = new ProductionTask("R-task", "加急单", "烹饪", ProductionResource.FRYER, 8, null);
         rushTask.setOrder(rushOrder);
-        var normalTask = new CookingTask("N-task", "普通单", "烹饪", KitchenResource.FRYER, 8, null);
+        var normalTask = new ProductionTask("N-task", "普通单", "烹饪", ProductionResource.FRYER, 8, null);
         normalTask.setOrder(normalOrder);
-        var problem = new BanquetSchedule(List.of(rushTask, normalTask), List.of(), StartTimes.upTo(40));
+        var problem = new ProductionSchedule(List.of(rushTask, normalTask), List.of(), StartTimes.upTo(40));
 
         var verifier = ConstraintVerifier.build(new BanquetConstraintProvider(),
-                BanquetSchedule.class, CookingTask.class);
+                ProductionSchedule.class, ProductionTask.class);
         var onTime = createAssignment(rushOrder, normalOrder, 0, 8);
         var late = createAssignment(rushOrder, normalOrder, 8, 0);
 
@@ -49,12 +49,12 @@ class OrderTardinessSchedulingTest {
         assertThat(solution.getMakespan()).isEqualTo(16);
     }
 
-    private static BanquetSchedule createAssignment(ProductionOrder rushOrder, ProductionOrder normalOrder,
+    private static ProductionSchedule createAssignment(ProductionOrder rushOrder, ProductionOrder normalOrder,
             int rushStart, int normalStart) {
-        var rushTask = new CookingTask("R-task", "加急单", "烹饪", KitchenResource.FRYER, 8, rushStart);
+        var rushTask = new ProductionTask("R-task", "加急单", "烹饪", ProductionResource.FRYER, 8, rushStart);
         rushTask.setOrder(rushOrder);
-        var normalTask = new CookingTask("N-task", "普通单", "烹饪", KitchenResource.FRYER, 8, normalStart);
+        var normalTask = new ProductionTask("N-task", "普通单", "烹饪", ProductionResource.FRYER, 8, normalStart);
         normalTask.setOrder(normalOrder);
-        return new BanquetSchedule(List.of(rushTask, normalTask), List.of(), StartTimes.upTo(40));
+        return new ProductionSchedule(List.of(rushTask, normalTask), List.of(), StartTimes.upTo(40));
     }
 }

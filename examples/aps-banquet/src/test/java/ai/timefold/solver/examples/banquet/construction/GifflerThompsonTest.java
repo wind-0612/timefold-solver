@@ -10,8 +10,8 @@ import ai.timefold.solver.core.api.score.HardMediumSoftScore;
 import ai.timefold.solver.core.api.score.stream.test.ConstraintVerifier;
 import ai.timefold.solver.examples.banquet.data.BanquetData;
 import ai.timefold.solver.examples.banquet.data.JobShopData;
-import ai.timefold.solver.examples.banquet.domain.BanquetSchedule;
-import ai.timefold.solver.examples.banquet.domain.CookingTask;
+import ai.timefold.solver.examples.banquet.domain.ProductionSchedule;
+import ai.timefold.solver.examples.banquet.domain.ProductionTask;
 import ai.timefold.solver.examples.banquet.settings.ApplicationSettings;
 import ai.timefold.solver.examples.banquet.solver.BanquetConstraintProvider;
 import ai.timefold.solver.examples.banquet.testsupport.InstanceTestSupport;
@@ -86,7 +86,7 @@ class GifflerThompsonTest {
             ft06.getTaskList().get(i).setStartMinute(starts[i]);
         }
         var constraintVerifier = ConstraintVerifier.build(new BanquetConstraintProvider(),
-                BanquetSchedule.class, CookingTask.class);
+                ProductionSchedule.class, ProductionTask.class);
         var score = constraintVerifier.verifyThat().givenSolution(ft06)
                 .settingAllShadowVariables().getScore();
 

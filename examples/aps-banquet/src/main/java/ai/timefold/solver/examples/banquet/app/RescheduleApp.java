@@ -11,8 +11,8 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 import ai.timefold.solver.examples.banquet.data.BanquetData;
-import ai.timefold.solver.examples.banquet.domain.BanquetSchedule;
-import ai.timefold.solver.examples.banquet.domain.CookingTask;
+import ai.timefold.solver.examples.banquet.domain.ProductionSchedule;
+import ai.timefold.solver.examples.banquet.domain.ProductionTask;
 import ai.timefold.solver.examples.banquet.solver.BanquetSolver;
 
 /**
@@ -96,8 +96,8 @@ final class RescheduleApp {
         return new Request(scenario, seconds, pins);
     }
 
-    private static int applyPins(BanquetSchedule schedule, Map<String, Integer> pins) {
-        var taskById = new HashMap<String, CookingTask>();
+    private static int applyPins(ProductionSchedule schedule, Map<String, Integer> pins) {
+        var taskById = new HashMap<String, ProductionTask>();
         for (var task : schedule.getTaskList()) {
             taskById.put(task.getId(), task);
         }

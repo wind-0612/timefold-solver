@@ -5,10 +5,10 @@ import java.nio.file.Path;
 import java.util.List;
 
 import ai.timefold.solver.examples.banquet.common.InstanceFiles;
-import ai.timefold.solver.examples.banquet.domain.BanquetSchedule;
+import ai.timefold.solver.examples.banquet.domain.ProductionSchedule;
 
 /**
- * Reads flexible job shop instances in the fjsp-instances format into the banquet domain model.
+ * Reads flexible job shop instances in the fjsp-instances format into the APS domain model.
  * <p>
  * Every operation has one processing time per candidate machine.
  * Each operation is assigned to the candidate machine with the lowest completion load,
@@ -34,7 +34,7 @@ public final class FjspData {
      * @return a planning problem for the named instance
      * @throws IOException when the instance file cannot be read
      */
-    public static BanquetSchedule createSchedule(Path root, String instanceName) throws IOException {
+    public static ProductionSchedule createSchedule(Path root, String instanceName) throws IOException {
         return createSchedule(root.resolve(instanceName));
     }
 
@@ -43,7 +43,7 @@ public final class FjspData {
      * @return a planning problem for the given instance file
      * @throws IOException when the instance file cannot be read
      */
-    public static BanquetSchedule createSchedule(Path file) throws IOException {
+    public static ProductionSchedule createSchedule(Path file) throws IOException {
         return FjspScheduleBuilder.build(FjspInstanceParser.parse(file));
     }
 }

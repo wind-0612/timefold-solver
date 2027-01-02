@@ -7,11 +7,11 @@ import java.nio.file.Path;
 import java.util.List;
 
 import ai.timefold.solver.examples.banquet.common.StartTimes;
-import ai.timefold.solver.examples.banquet.domain.BanquetSchedule;
-import ai.timefold.solver.examples.banquet.domain.CookingTask;
 import ai.timefold.solver.examples.banquet.domain.DependencyAnchor;
-import ai.timefold.solver.examples.banquet.domain.KitchenResource;
 import ai.timefold.solver.examples.banquet.domain.ProductionOrder;
+import ai.timefold.solver.examples.banquet.domain.ProductionResource;
+import ai.timefold.solver.examples.banquet.domain.ProductionSchedule;
+import ai.timefold.solver.examples.banquet.domain.ProductionTask;
 import ai.timefold.solver.examples.banquet.domain.ResourceCalendar;
 import ai.timefold.solver.examples.banquet.domain.TaskDependency;
 
@@ -25,14 +25,14 @@ class GanttReportTest {
 
     @Test
     void exportsChartWithCalendarBandsAndConsistentData() throws Exception {
-        var calendar = new ResourceCalendar(KitchenResource.FRYER, new int[][] { { 0, 10 }, { 100, 110 } });
+        var calendar = new ResourceCalendar(ProductionResource.FRYER, new int[][] { { 0, 10 }, { 100, 110 } });
         var order = new ProductionOrder("ORDER-R", "加急单", 105, 2);
-        var first = new CookingTask("T1", "加急单", "工序 1", KitchenResource.FRYER, 8, 0);
-        var second = new CookingTask("T2", "加急单", "工序 2", KitchenResource.FRYER, 8, 100);
+        var first = new ProductionTask("T1", "加急单", "工序 1", ProductionResource.FRYER, 8, 0);
+        var second = new ProductionTask("T2", "加急单", "工序 2", ProductionResource.FRYER, 8, 100);
         first.setOrder(order);
         second.setOrder(order);
         var dependency = new TaskDependency("T1-T2", "T1", DependencyAnchor.END, "T2", 0, Integer.MAX_VALUE);
-        var schedule = new BanquetSchedule(List.of(first, second), List.of(dependency), StartTimes.upTo(100),
+        var schedule = new ProductionSchedule(List.of(first, second), List.of(dependency), StartTimes.upTo(100),
                 List.of(calendar));
 
         var output = tempDir.resolve("charts/gantt.html");
@@ -53,8 +53,8 @@ class GanttReportTest {
 
     @Test
     void handlesTasksWithoutOrderInInteractiveControls() throws Exception {
-        var task = new CookingTask("T1", "菜品", "工序", KitchenResource.WOK, 5, 0);
-        var schedule = new BanquetSchedule(List.of(task), List.of(), StartTimes.upTo(10));
+        var task = new ProductionTask("T1", "菜品", "工序", ProductionResource.WOK, 5, 0);
+        var schedule = new ProductionSchedule(List.of(task), List.of(), StartTimes.upTo(10));
         var output = tempDir.resolve("no-order.html");
 
         GanttReport.write(List.of(new GanttReport.Scenario("无订单任务", schedule)), output);
@@ -65,8 +65,8 @@ class GanttReportTest {
 
     @Test
     void rendersMultipleScenariosWithTabs() throws Exception {
-        var task = new CookingTask("T1", "菜品", "工序", KitchenResource.WOK, 5, 0);
-        var schedule = new BanquetSchedule(List.of(task), List.of(), StartTimes.upTo(10));
+        var task = new ProductionTask("T1", "菜品", "工序", ProductionResource.WOK, 5, 0);
+        var schedule = new ProductionSchedule(List.of(task), List.of(), StartTimes.upTo(10));
         var output = tempDir.resolve("multi.html");
 
         GanttReport.write(List.of(new GanttReport.Scenario("方案 A", schedule),

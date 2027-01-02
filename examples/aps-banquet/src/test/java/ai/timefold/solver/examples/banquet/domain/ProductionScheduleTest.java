@@ -12,7 +12,7 @@ import ai.timefold.solver.examples.banquet.solver.BanquetSolver;
 
 import org.junit.jupiter.api.Test;
 
-class BanquetScheduleTest {
+class ProductionScheduleTest {
 
     @Test
     void baseScheduleReachesOptimalMakespan() {
@@ -36,7 +36,7 @@ class BanquetScheduleTest {
     void dataMatchesRecipeTable() {
         var schedule = BanquetData.createRushOrderSchedule();
         var durationById = new HashMap<String, Integer>();
-        var resourceById = new HashMap<String, KitchenResource>();
+        var resourceById = new HashMap<String, ProductionResource>();
         for (var task : schedule.getTaskList()) {
             durationById.put(task.getId(), task.getDurationMinutes());
             resourceById.put(task.getId(), task.getResource());
@@ -65,12 +65,12 @@ class BanquetScheduleTest {
                 .containsEntry("G-fry", 13)
                 .containsEntry("G-soup", 10);
         assertThat(resourceById)
-                .containsEntry("C-prep", KitchenResource.PREPARATION)
-                .containsEntry("C-fry", KitchenResource.FRYER)
-                .containsEntry("C-steam", KitchenResource.STEAMER)
-                .containsEntry("F-steam", KitchenResource.STEAMER)
-                .containsEntry("F-fry", KitchenResource.FRYER)
-                .containsEntry("F-stir", KitchenResource.WOK);
+                .containsEntry("C-prep", ProductionResource.PREPARATION)
+                .containsEntry("C-fry", ProductionResource.FRYER)
+                .containsEntry("C-steam", ProductionResource.STEAMER)
+                .containsEntry("F-steam", ProductionResource.STEAMER)
+                .containsEntry("F-fry", ProductionResource.FRYER)
+                .containsEntry("F-stir", ProductionResource.WOK);
 
         var dependencyById = new HashMap<String, TaskDependency>();
         for (var dependency : schedule.getDependencyList()) {
@@ -100,7 +100,7 @@ class BanquetScheduleTest {
         assertDataReferences(BanquetData.createRushOrderSchedule());
     }
 
-    private static void assertDataReferences(BanquetSchedule schedule) {
+    private static void assertDataReferences(ProductionSchedule schedule) {
         var taskIdSet = new HashSet<String>();
         for (var task : schedule.getTaskList()) {
             assertThat(taskIdSet.add(task.getId())).as("duplicate task id %s", task.getId()).isTrue();

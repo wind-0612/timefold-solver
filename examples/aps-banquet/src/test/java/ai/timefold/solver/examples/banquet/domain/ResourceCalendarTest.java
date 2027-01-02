@@ -9,8 +9,8 @@ class ResourceCalendarTest {
     @Test
     void copiesWindowsAndComparesByValue() {
         var windows = new int[][] { { 0, 480 }, { 600, 1080 } };
-        var first = new ResourceCalendar(KitchenResource.FRYER, windows);
-        var second = new ResourceCalendar(KitchenResource.FRYER, new int[][] { { 0, 480 }, { 600, 1080 } });
+        var first = new ResourceCalendar(ProductionResource.FRYER, windows);
+        var second = new ResourceCalendar(ProductionResource.FRYER, new int[][] { { 0, 480 }, { 600, 1080 } });
         windows[0][1] = 100;
 
         assertThat(first.windows()[0][1]).isEqualTo(480);

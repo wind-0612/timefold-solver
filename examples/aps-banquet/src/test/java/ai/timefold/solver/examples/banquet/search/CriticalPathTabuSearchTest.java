@@ -15,9 +15,9 @@ import ai.timefold.solver.examples.banquet.construction.GifflerThompson;
 import ai.timefold.solver.examples.banquet.construction.OrderEvaluator;
 import ai.timefold.solver.examples.banquet.data.FjspData;
 import ai.timefold.solver.examples.banquet.data.JobShopData;
-import ai.timefold.solver.examples.banquet.domain.BanquetSchedule;
-import ai.timefold.solver.examples.banquet.domain.CookingTask;
-import ai.timefold.solver.examples.banquet.domain.KitchenResource;
+import ai.timefold.solver.examples.banquet.domain.ProductionResource;
+import ai.timefold.solver.examples.banquet.domain.ProductionSchedule;
+import ai.timefold.solver.examples.banquet.domain.ProductionTask;
 import ai.timefold.solver.examples.banquet.settings.ApplicationSettings;
 import ai.timefold.solver.examples.banquet.solver.BanquetConstraintProvider;
 import ai.timefold.solver.examples.banquet.testsupport.InstanceTestSupport;
@@ -60,7 +60,7 @@ class CriticalPathTabuSearchTest {
         }
         assertThat(makespan).isEqualTo(outcome.makespan());
         var constraintVerifier = ConstraintVerifier.build(new BanquetConstraintProvider(),
-                BanquetSchedule.class, CookingTask.class);
+                ProductionSchedule.class, ProductionTask.class);
         var score = constraintVerifier.verifyThat().givenSolution(ft06)
                 .settingAllShadowVariables().getScore();
         assertThat(score).isEqualTo(HardMediumSoftScore.ofSoft(-makespan));
@@ -169,7 +169,7 @@ class CriticalPathTabuSearchTest {
         var tasks = problem.getTaskList();
         var taskCount = tasks.size();
         var resourceList = problem.getResourceList();
-        var resourceIndex = new HashMap<KitchenResource, Integer>();
+        var resourceIndex = new HashMap<ProductionResource, Integer>();
         for (var i = 0; i < resourceList.size(); i++) {
             resourceIndex.put(resourceList.get(i), i);
         }

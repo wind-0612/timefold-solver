@@ -11,19 +11,19 @@ import ai.timefold.solver.core.api.domain.variable.ShadowSources;
 import ai.timefold.solver.core.api.domain.variable.ShadowVariable;
 
 /**
- * One cooking operation with planning variables for its resource and start minute. A zero duration is an instantaneous
- * operation.
+ * One production task (operation) with planning variables for its resource and start minute. A zero duration is an
+ * instantaneous operation.
  */
 @PlanningEntity
-public final class CookingTask {
+public final class ProductionTask {
 
     @PlanningId
     private String id;
-    private String dishName;
+    private String itemName;
     private String operationName;
     @PlanningVariable(valueRangeProviderRefs = "resourceRange")
-    private KitchenResource resource;
-    private List<KitchenResource> candidateResources;
+    private ProductionResource resource;
+    private List<ProductionResource> candidateResources;
     private int[] candidateDurations;
     private ProductionOrder order;
     @ShadowVariable(supplierName = "updateDurationMinutes")
@@ -36,59 +36,59 @@ public final class CookingTask {
     private boolean pinned;
 
     /** Required for planning cloning. */
-    public CookingTask() {
+    public ProductionTask() {
     }
 
     /**
      * @param id the unique task identifier
-     * @param dishName the dish name
+     * @param itemName the item name
      * @param operationName the operation name
      * @param resource the assigned resource
      * @param durationMinutes the processing time on the assigned resource
      */
-    public CookingTask(String id, String dishName, String operationName, KitchenResource resource, int durationMinutes) {
-        this(id, dishName, operationName, resource, durationMinutes, List.of(resource), null);
+    public ProductionTask(String id, String itemName, String operationName, ProductionResource resource, int durationMinutes) {
+        this(id, itemName, operationName, resource, durationMinutes, List.of(resource), null);
     }
 
     /**
      * @param id the unique task identifier
-     * @param dishName the dish name
+     * @param itemName the item name
      * @param operationName the operation name
      * @param resource the assigned resource
      * @param durationMinutes the processing time on the assigned resource
      * @param startMinute the start minute, or null before initialization
      */
-    public CookingTask(String id, String dishName, String operationName, KitchenResource resource, int durationMinutes,
+    public ProductionTask(String id, String itemName, String operationName, ProductionResource resource, int durationMinutes,
             Integer startMinute) {
-        this(id, dishName, operationName, resource, durationMinutes, List.of(resource), startMinute);
+        this(id, itemName, operationName, resource, durationMinutes, List.of(resource), startMinute);
     }
 
     /**
      * @param id the unique task identifier
-     * @param dishName the dish name
+     * @param itemName the item name
      * @param operationName the operation name
      * @param resource the assigned resource
      * @param durationMinutes the processing time on every candidate resource
      * @param candidateResources the resources that can run this task
      * @param startMinute the start minute, or null before initialization
      */
-    public CookingTask(String id, String dishName, String operationName, KitchenResource resource, int durationMinutes,
-            List<KitchenResource> candidateResources, Integer startMinute) {
-        this(id, dishName, operationName, resource, candidateResources,
+    public ProductionTask(String id, String itemName, String operationName, ProductionResource resource, int durationMinutes,
+            List<ProductionResource> candidateResources, Integer startMinute) {
+        this(id, itemName, operationName, resource, candidateResources,
                 uniformDurations(id, resource, durationMinutes, candidateResources), startMinute);
     }
 
     /**
      * @param id the unique task identifier
-     * @param dishName the dish name
+     * @param itemName the item name
      * @param operationName the operation name
      * @param resource the assigned resource, which must be one of the candidate resources
      * @param candidateResources the resources that can run this task
      * @param candidateDurations the processing time on each candidate resource, in candidate order
      * @param startMinute the start minute, or null before initialization
      */
-    public CookingTask(String id, String dishName, String operationName, KitchenResource resource,
-            List<KitchenResource> candidateResources, int[] candidateDurations, Integer startMinute) {
+    public ProductionTask(String id, String itemName, String operationName, ProductionResource resource,
+            List<ProductionResource> candidateResources, int[] candidateDurations, Integer startMinute) {
         if (candidateResources == null || candidateResources.isEmpty() || !candidateResources.contains(resource)) {
             throw new IllegalArgumentException(
                     "The resource (%s) of task (%s) must be one of its candidateResources (%s)."
@@ -107,7 +107,7 @@ public final class CookingTask {
             }
         }
         this.id = id;
-        this.dishName = dishName;
+        this.itemName = itemName;
         this.operationName = operationName;
         this.resource = resource;
         this.candidateResources = List.copyOf(candidateResources);
@@ -116,8 +116,8 @@ public final class CookingTask {
         this.startMinute = startMinute;
     }
 
-    private static int[] uniformDurations(String id, KitchenResource resource, int durationMinutes,
-            List<KitchenResource> candidateResources) {
+    private static int[] uniformDurations(String id, ProductionResource resource, int durationMinutes,
+            List<ProductionResource> candidateResources) {
         if (durationMinutes < 0) {
             throw new IllegalArgumentException(
                     "The durationMinutes (%d) of task (%s) must not be negative.".formatted(durationMinutes, id));
@@ -137,9 +137,9 @@ public final class CookingTask {
         return id;
     }
 
-    /** @return the dish name. */
-    public String getDishName() {
-        return dishName;
+    /** @return the item name. */
+    public String getItemName() {
+        return itemName;
     }
 
     /** @return the operation name. */
@@ -148,17 +148,17 @@ public final class CookingTask {
     }
 
     /** @return the assigned resource. */
-    public KitchenResource getResource() {
+    public ProductionResource getResource() {
         return resource;
     }
 
     /** @param resource the new assigned resource. */
-    public void setResource(KitchenResource resource) {
+    public void setResource(ProductionResource resource) {
         this.resource = resource;
     }
 
     /** @return the resources that can run this task. */
-    public List<KitchenResource> getCandidateResources() {
+    public List<ProductionResource> getCandidateResources() {
         return candidateResources;
     }
 
@@ -227,7 +227,7 @@ public final class CookingTask {
      * @param second the second task
      * @return the overlapping minutes of both tasks, or zero when either task is unassigned
      */
-    public static int overlapMinutes(CookingTask first, CookingTask second) {
+    public static int overlapMinutes(ProductionTask first, ProductionTask second) {
         if (first.startMinute == null || second.startMinute == null) {
             return 0;
         }

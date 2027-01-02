@@ -6,10 +6,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 
 import ai.timefold.solver.examples.banquet.common.TimeGrid;
-import ai.timefold.solver.examples.banquet.domain.BanquetSchedule;
 import ai.timefold.solver.examples.banquet.domain.DependencyAnchor;
-import ai.timefold.solver.examples.banquet.domain.KitchenResource;
 import ai.timefold.solver.examples.banquet.domain.ProductionOrder;
+import ai.timefold.solver.examples.banquet.domain.ProductionResource;
+import ai.timefold.solver.examples.banquet.domain.ProductionSchedule;
 
 /**
  * Indexed view of a planning solution for the construction heuristics.
@@ -18,8 +18,8 @@ import ai.timefold.solver.examples.banquet.domain.ProductionOrder;
  */
 final class ConstructionModel {
 
-    private static final List<KitchenResource> STANDARD_RESOURCES = List.of(KitchenResource.PREPARATION,
-            KitchenResource.FRYER, KitchenResource.STEAMER, KitchenResource.WOK);
+    private static final List<ProductionResource> STANDARD_RESOURCES = List.of(ProductionResource.PREPARATION,
+            ProductionResource.FRYER, ProductionResource.STEAMER, ProductionResource.WOK);
 
     final int taskCount;
     final int resourceCount;
@@ -39,7 +39,7 @@ final class ConstructionModel {
     final List<Integer> upCap = new ArrayList<>();
     final int[] predecessorCount;
     final List<List<Integer>> successors = new ArrayList<>();
-    private final List<KitchenResource> resourceByIndex;
+    private final List<ProductionResource> resourceByIndex;
     final TimeGrid[] timeGrids;
     final int orderCount;
     final int[] orderOfTask;
@@ -47,11 +47,11 @@ final class ConstructionModel {
     final int[] orderWeights;
     final List<List<Integer>> jobChains;
 
-    private ConstructionModel(BanquetSchedule solution) {
+    private ConstructionModel(ProductionSchedule solution) {
         var tasks = solution.getTaskList();
         taskCount = tasks.size();
         maxStart = solution.getStartMinuteList().getLast();
-        var resourceById = new LinkedHashMap<KitchenResource, Integer>();
+        var resourceById = new LinkedHashMap<ProductionResource, Integer>();
         for (var standard : STANDARD_RESOURCES) {
             resourceById.put(standard, resourceById.size());
         }
@@ -112,12 +112,12 @@ final class ConstructionModel {
             successors.get(from).add(to);
         }
 
-        var resourcesByIndex = new KitchenResource[resourceCount];
+        var resourcesByIndex = new ProductionResource[resourceCount];
         for (var entry : resourceById.entrySet()) {
             resourcesByIndex[entry.getValue()] = entry.getKey();
         }
         resourceByIndex = List.of(resourcesByIndex);
-        var gridByResource = new HashMap<KitchenResource, TimeGrid>();
+        var gridByResource = new HashMap<ProductionResource, TimeGrid>();
         for (var calendar : solution.getCalendarList()) {
             gridByResource.put(calendar.resource(), calendar.timeGrid());
         }
@@ -148,7 +148,7 @@ final class ConstructionModel {
      * @param solution the planning problem
      * @return the indexed construction model of the solution
      */
-    static ConstructionModel from(BanquetSchedule solution) {
+    static ConstructionModel from(ProductionSchedule solution) {
         return new ConstructionModel(solution);
     }
 
@@ -156,7 +156,7 @@ final class ConstructionModel {
      * @param index the dense resource index
      * @return the resource with the given index
      */
-    KitchenResource resourceAt(int index) {
+    ProductionResource resourceAt(int index) {
         return resourceByIndex.get(index);
     }
 }

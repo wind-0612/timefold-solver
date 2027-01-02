@@ -11,8 +11,8 @@ import ai.timefold.solver.core.config.phase.custom.CustomPhaseConfig;
 import ai.timefold.solver.core.config.solver.SolverConfig;
 import ai.timefold.solver.core.config.solver.termination.TerminationConfig;
 import ai.timefold.solver.examples.banquet.construction.BanquetConstructionCommand;
-import ai.timefold.solver.examples.banquet.domain.BanquetSchedule;
-import ai.timefold.solver.examples.banquet.domain.CookingTask;
+import ai.timefold.solver.examples.banquet.domain.ProductionSchedule;
+import ai.timefold.solver.examples.banquet.domain.ProductionTask;
 
 /** Builds and runs the Timefold solver for one banana schedule problem. */
 public final class BanquetSolver {
@@ -25,7 +25,7 @@ public final class BanquetSolver {
      * @param spentLimit the maximum solving time
      * @return the best solution found within the time limit
      */
-    public static BanquetSchedule solve(BanquetSchedule problem, Duration spentLimit) {
+    public static ProductionSchedule solve(ProductionSchedule problem, Duration spentLimit) {
         return solve(problem, spentLimit, "");
     }
 
@@ -35,7 +35,7 @@ public final class BanquetSolver {
      * @param label the improvement listener prefix, or an empty string for no improvement log
      * @return the best solution found within the time limit
      */
-    public static BanquetSchedule solve(BanquetSchedule problem, Duration spentLimit, String label) {
+    public static ProductionSchedule solve(ProductionSchedule problem, Duration spentLimit, String label) {
         return solveProblem(problem, buildSolver(spentLimit, label, true), label);
     }
 
@@ -44,7 +44,7 @@ public final class BanquetSolver {
      * @param spentLimit the maximum solving time
      * @return the best solution found within the time limit
      */
-    public static BanquetSchedule solvePinned(BanquetSchedule problem, Duration spentLimit) {
+    public static ProductionSchedule solvePinned(ProductionSchedule problem, Duration spentLimit) {
         return solvePinned(problem, spentLimit, "");
     }
 
@@ -56,11 +56,11 @@ public final class BanquetSolver {
      * @param label the improvement listener prefix, or an empty string for no improvement log
      * @return the best solution found within the time limit
      */
-    public static BanquetSchedule solvePinned(BanquetSchedule problem, Duration spentLimit, String label) {
+    public static ProductionSchedule solvePinned(ProductionSchedule problem, Duration spentLimit, String label) {
         return solveProblem(problem, buildSolver(spentLimit, label, false), label);
     }
 
-    private static Solver<BanquetSchedule> buildSolver(Duration spentLimit, String label, boolean withConstruction) {
+    private static Solver<ProductionSchedule> buildSolver(Duration spentLimit, String label, boolean withConstruction) {
         var phases = withConstruction
                 ? new PhaseConfig[] {
                         new CustomPhaseConfig().withCustomPhaseCommands(new BanquetConstructionCommand(label)),
@@ -68,18 +68,18 @@ public final class BanquetSolver {
                 : new PhaseConfig[] {
                         new LocalSearchPhaseConfig() };
         var solverConfig = new SolverConfig()
-                .withSolutionClass(BanquetSchedule.class)
-                .withEntityClasses(CookingTask.class)
+                .withSolutionClass(ProductionSchedule.class)
+                .withEntityClasses(ProductionTask.class)
                 .withConstraintProviderClass(BanquetConstraintProvider.class)
                 .withRandomSeed(0L)
                 .withPhases(phases)
                 .withTerminationConfig(new TerminationConfig()
                         .withSpentLimit(spentLimit));
-        return SolverFactory.<BanquetSchedule> create(solverConfig)
+        return SolverFactory.<ProductionSchedule> create(solverConfig)
                 .buildSolver();
     }
 
-    private static BanquetSchedule solveProblem(BanquetSchedule problem, Solver<BanquetSchedule> solver,
+    private static ProductionSchedule solveProblem(ProductionSchedule problem, Solver<ProductionSchedule> solver,
             String label) {
         var prefix = label.isEmpty() ? "" : "[" + label + "] ";
         var improvementCount = new AtomicInteger();

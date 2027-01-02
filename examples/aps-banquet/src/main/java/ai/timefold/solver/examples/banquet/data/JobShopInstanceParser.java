@@ -5,11 +5,11 @@ import java.util.List;
 
 import ai.timefold.solver.examples.banquet.common.StartTimes;
 import ai.timefold.solver.examples.banquet.common.TextNumbers;
-import ai.timefold.solver.examples.banquet.domain.BanquetSchedule;
-import ai.timefold.solver.examples.banquet.domain.CookingTask;
+import ai.timefold.solver.examples.banquet.domain.ProductionSchedule;
+import ai.timefold.solver.examples.banquet.domain.ProductionTask;
 import ai.timefold.solver.examples.banquet.domain.TaskDependency;
 
-/** Parses OR-Library and headerless job shop instance text into the banquet domain model. */
+/** Parses OR-Library and headerless job shop instance text into the APS domain model. */
 final class JobShopInstanceParser {
 
     private final List<String> lines;
@@ -28,7 +28,7 @@ final class JobShopInstanceParser {
         return false;
     }
 
-    BanquetSchedule parseFrom(int startIndex, String instanceName) {
+    ProductionSchedule parseFrom(int startIndex, String instanceName) {
         var index = startIndex;
         while (index < lines.size() && !lines.get(index).trim().startsWith("+++")) {
             index++;
@@ -36,12 +36,12 @@ final class JobShopInstanceParser {
         return parseDimensions(findDimensions(index + 1), instanceName);
     }
 
-    BanquetSchedule parseHeaderless(String instanceName) {
+    ProductionSchedule parseHeaderless(String instanceName) {
         return parseDimensions(findDimensions(0), instanceName);
     }
 
-    private BanquetSchedule parseDimensions(Dimensions dimensions, String instanceName) {
-        var taskList = new ArrayList<CookingTask>();
+    private ProductionSchedule parseDimensions(Dimensions dimensions, String instanceName) {
+        var taskList = new ArrayList<ProductionTask>();
         var dependencyList = new ArrayList<TaskDependency>();
         var totalDuration = 0;
         var lineIndex = dimensions.dataStartLine();
@@ -57,7 +57,7 @@ final class JobShopInstanceParser {
                 var machine = numbers.get((operation - 1) * 2);
                 var duration = numbers.get((operation - 1) * 2 + 1);
                 var taskId = InstanceSupport.taskId(job, operation);
-                taskList.add(new CookingTask(taskId, InstanceSupport.jobName(job),
+                taskList.add(new ProductionTask(taskId, InstanceSupport.jobName(job),
                         InstanceSupport.operationName(operation), InstanceSupport.machine(machine), duration));
                 totalDuration += duration;
                 if (previousTaskId != null) {
@@ -66,7 +66,7 @@ final class JobShopInstanceParser {
                 previousTaskId = taskId;
             }
         }
-        return new BanquetSchedule(taskList, dependencyList, StartTimes.upTo(totalDuration));
+        return new ProductionSchedule(taskList, dependencyList, StartTimes.upTo(totalDuration));
     }
 
     private Dimensions findDimensions(int fromIndex) {

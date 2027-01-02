@@ -10,10 +10,10 @@ import java.util.HashSet;
 
 import ai.timefold.solver.core.api.score.HardMediumSoftScore;
 import ai.timefold.solver.core.api.score.stream.test.ConstraintVerifier;
-import ai.timefold.solver.examples.banquet.domain.BanquetSchedule;
-import ai.timefold.solver.examples.banquet.domain.CookingTask;
 import ai.timefold.solver.examples.banquet.domain.DependencyAnchor;
-import ai.timefold.solver.examples.banquet.domain.KitchenResource;
+import ai.timefold.solver.examples.banquet.domain.ProductionResource;
+import ai.timefold.solver.examples.banquet.domain.ProductionSchedule;
+import ai.timefold.solver.examples.banquet.domain.ProductionTask;
 import ai.timefold.solver.examples.banquet.domain.TaskDependency;
 import ai.timefold.solver.examples.banquet.settings.ApplicationSettings;
 import ai.timefold.solver.examples.banquet.solver.BanquetConstraintProvider;
@@ -42,12 +42,12 @@ class JobShopDataTest {
 
         assertThat(problem.getTaskList()).hasSize(36);
         assertThat(problem.getDependencyList()).hasSize(30);
-        var resources = new HashSet<KitchenResource>();
+        var resources = new HashSet<ProductionResource>();
         for (var task : problem.getTaskList()) {
             resources.add(task.getResource());
         }
         assertThat(resources).hasSize(6);
-        assertThat(problem.getTaskList().getFirst().getResource()).isEqualTo(KitchenResource.of("M2"));
+        assertThat(problem.getTaskList().getFirst().getResource()).isEqualTo(ProductionResource.of("M2"));
         assertThat(problem.getTaskList().getFirst().getDurationMinutes()).isEqualTo(1);
         assertThat(problem.getDependencyList().getFirst())
                 .isEqualTo(new TaskDependency("J1-O2-after", "J1-O1", DependencyAnchor.END,
@@ -84,7 +84,7 @@ class JobShopDataTest {
         }
 
         var constraintVerifier = ConstraintVerifier.build(new BanquetConstraintProvider(),
-                BanquetSchedule.class, CookingTask.class);
+                ProductionSchedule.class, ProductionTask.class);
         var score = constraintVerifier.verifyThat().givenSolution(problem)
                 .settingAllShadowVariables().getScore();
 
@@ -142,7 +142,7 @@ class JobShopDataTest {
 
         assertThat(byName.getTaskList()).hasSize(300);
         assertThat(byName.getDependencyList()).hasSize(280);
-        assertThat(byName.getTaskList().getFirst().getResource()).isEqualTo(KitchenResource.of("M6"));
+        assertThat(byName.getTaskList().getFirst().getResource()).isEqualTo(ProductionResource.of("M6"));
         assertThat(byName.getTaskList().getFirst().getDurationMinutes()).isEqualTo(105);
         assertThat(byFileName.getTaskList()).hasSize(300);
     }

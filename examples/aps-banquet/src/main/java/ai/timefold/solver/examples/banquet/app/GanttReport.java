@@ -9,14 +9,14 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 
-import ai.timefold.solver.examples.banquet.domain.BanquetSchedule;
-import ai.timefold.solver.examples.banquet.domain.CookingTask;
-import ai.timefold.solver.examples.banquet.domain.KitchenResource;
 import ai.timefold.solver.examples.banquet.domain.ProductionOrder;
+import ai.timefold.solver.examples.banquet.domain.ProductionResource;
+import ai.timefold.solver.examples.banquet.domain.ProductionSchedule;
+import ai.timefold.solver.examples.banquet.domain.ProductionTask;
 import ai.timefold.solver.examples.banquet.domain.ResourceCalendar;
 
 /**
- * Exports solved banquet schedules as a self-contained interactive HTML resource Gantt chart,
+ * Exports solved production schedules as a self-contained interactive HTML resource Gantt chart,
  * plus a machine-readable JSON companion file.
  * <p>
  * The chart supports drag-to-reschedule, timeline zoom, filtering, grouping, task details,
@@ -35,7 +35,7 @@ public final class GanttReport {
      * @param title the scenario title
      * @param schedule the solved schedule
      */
-    public record Scenario(String title, BanquetSchedule schedule) {
+    public record Scenario(String title, ProductionSchedule schedule) {
     }
 
     /**
@@ -121,12 +121,12 @@ public final class GanttReport {
     private static void appendScenario(StringBuilder html, Scenario scenario, int index) {
         var schedule = scenario.schedule();
         var tasks = schedule.getTaskList();
-        var resources = new LinkedHashMap<KitchenResource, List<CookingTask>>();
+        var resources = new LinkedHashMap<ProductionResource, List<ProductionTask>>();
         for (var task : tasks) {
             resources.computeIfAbsent(task.getResource(), ignored -> new ArrayList<>()).add(task);
         }
         var orderedResources = new ArrayList<>(resources.keySet());
-        orderedResources.sort(Comparator.comparing(KitchenResource::getDisplayName));
+        orderedResources.sort(Comparator.comparing(ProductionResource::getDisplayName));
         var maxEnd = Math.max(10, schedule.getMakespan());
         var horizon = maxEnd + 5;
         var step = horizon <= 60 ? 10 : horizon <= 120 ? 20 : 30;
@@ -178,7 +178,7 @@ public final class GanttReport {
                 var duration = task.getDurationMinutes();
                 var color = colorByOrder.getOrDefault(task.getOrder() == null ? "" : task.getOrder().id(),
                         "#57606a");
-                var tooltip = "%s · %s [%d, %d)".formatted(task.getDishName(), task.getOperationName(),
+                var tooltip = "%s · %s [%d, %d)".formatted(task.getItemName(), task.getOperationName(),
                         start, start + duration);
                 html.append("<div class=\"bar\" data-bar=\"").append(escape(task.getId()))
                         .append("\" data-scenario=\"").append(index).append("\" tabindex=\"0\" title=\"")
@@ -187,7 +187,7 @@ public final class GanttReport {
                         .append(percent(duration, horizon)).append("%;background:")
                         .append(color).append("\"><div class=\"bar-resize\" title=\"拖动右边缘调整工期\"></div>")
                         .append("<span class=\"bar-text\">")
-                        .append(escape(task.getDishName())).append(" / ").append(escape(task.getOperationName()))
+                        .append(escape(task.getItemName())).append(" / ").append(escape(task.getOperationName()))
                         .append("</span></div>");
             }
             html.append("</div></div>\n");
@@ -255,7 +255,7 @@ public final class GanttReport {
         html.append(">").append(escape(value)).append("</strong></div>");
     }
 
-    private static int[][] calendarWindows(BanquetSchedule schedule, KitchenResource resource) {
+    private static int[][] calendarWindows(ProductionSchedule schedule, ProductionResource resource) {
         for (var calendar : schedule.getCalendarList()) {
             if (calendar.resource().equals(resource)) {
                 return calendar.windows();
@@ -276,7 +276,7 @@ public final class GanttReport {
             var schedule = scenario.schedule();
             var tasks = schedule.getTaskList();
             var horizon = Math.max(10, schedule.getMakespan()) + 5;
-            var resources = new LinkedHashMap<KitchenResource, List<CookingTask>>();
+            var resources = new LinkedHashMap<ProductionResource, List<ProductionTask>>();
             for (var task : tasks) {
                 resources.computeIfAbsent(task.getResource(), ignored -> new ArrayList<>()).add(task);
             }
@@ -317,7 +317,7 @@ public final class GanttReport {
                 }
                 var start = task.getStartMinute() == null ? 0 : task.getStartMinute();
                 json.append("{\"id\":").append(quote(task.getId()))
-                        .append(",\"dish\":").append(quote(task.getDishName()))
+                        .append(",\"dish\":").append(quote(task.getItemName()))
                         .append(",\"operation\":").append(quote(task.getOperationName()))
                         .append(",\"resource\":").append(quote(task.getResource().id()))
                         .append(",\"start\":").append(start)

@@ -7,9 +7,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 import ai.timefold.solver.examples.banquet.common.InstanceFiles;
-import ai.timefold.solver.examples.banquet.domain.BanquetSchedule;
+import ai.timefold.solver.examples.banquet.domain.ProductionSchedule;
 
-/** Reads job shop instances into the banquet domain model, from OR-Library files or headerless instance files. */
+/** Reads job shop instances into the APS domain model, from OR-Library files or headerless instance files. */
 public final class JobShopData {
 
     private static final String INSTANCE_PREFIX = "instance ";
@@ -59,7 +59,7 @@ public final class JobShopData {
      * @throws IOException when the instance file cannot be read
      * @throws IllegalArgumentException when the instance is not found
      */
-    public static BanquetSchedule createSchedule(Path path, String instanceName) throws IOException {
+    public static ProductionSchedule createSchedule(Path path, String instanceName) throws IOException {
         if (Files.isDirectory(path)) {
             return createSchedule(InstanceFiles.resolveTextFile(path, instanceName), instanceName);
         }

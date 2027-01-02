@@ -5,13 +5,13 @@ import java.util.Comparator;
 
 import ai.timefold.solver.examples.banquet.common.CandidateDurations;
 import ai.timefold.solver.examples.banquet.common.StartTimes;
-import ai.timefold.solver.examples.banquet.domain.BanquetSchedule;
-import ai.timefold.solver.examples.banquet.domain.CookingTask;
-import ai.timefold.solver.examples.banquet.domain.KitchenResource;
+import ai.timefold.solver.examples.banquet.domain.ProductionResource;
+import ai.timefold.solver.examples.banquet.domain.ProductionSchedule;
+import ai.timefold.solver.examples.banquet.domain.ProductionTask;
 import ai.timefold.solver.examples.banquet.domain.TaskDependency;
 
 /**
- * Builds the banquet schedule of a flexible job shop instance and assigns every flexible operation
+ * Builds the production schedule of a flexible job shop instance and assigns every flexible operation
  * to the candidate machine with the lowest completion load, longest operations first.
  */
 final class FjspScheduleBuilder {
@@ -19,7 +19,7 @@ final class FjspScheduleBuilder {
     private FjspScheduleBuilder() {
     }
 
-    static BanquetSchedule build(FjspInstance instance) {
+    static ProductionSchedule build(FjspInstance instance) {
         var operationList = instance.operationList();
         var taskCount = operationList.size();
         var machineCount = instance.machineCount();
@@ -56,22 +56,22 @@ final class FjspScheduleBuilder {
             loads[bestMachine] += CandidateDurations.durationFor(bestMachine, candidates, processingTimes);
         }
 
-        var machines = new KitchenResource[machineCount];
+        var machines = new ProductionResource[machineCount];
         for (var machine = 0; machine < machineCount; machine++) {
             machines[machine] = InstanceSupport.machine(machine);
         }
-        var taskList = new ArrayList<CookingTask>(taskCount);
+        var taskList = new ArrayList<ProductionTask>(taskCount);
         var dependencyList = new ArrayList<TaskDependency>();
         var maxDurationSum = 0;
         String previousTaskId = null;
         for (var task = 0; task < taskCount; task++) {
             var operation = operationList.get(task);
             var taskId = InstanceSupport.taskId(operation.job(), operation.operation());
-            var candidateResources = new ArrayList<KitchenResource>(operation.candidateMachines().length);
+            var candidateResources = new ArrayList<ProductionResource>(operation.candidateMachines().length);
             for (var machine : operation.candidateMachines()) {
                 candidateResources.add(machines[machine]);
             }
-            taskList.add(new CookingTask(taskId, InstanceSupport.jobName(operation.job()),
+            taskList.add(new ProductionTask(taskId, InstanceSupport.jobName(operation.job()),
                     InstanceSupport.operationName(operation.operation()), machines[assignedMachineIds[task]],
                     candidateResources, operation.processingTimes(), null));
             if (operation.operation() == 1) {
@@ -83,7 +83,7 @@ final class FjspScheduleBuilder {
             previousTaskId = taskId;
             maxDurationSum += CandidateDurations.maximumDuration(operation.processingTimes());
         }
-        return new BanquetSchedule(taskList, dependencyList, StartTimes.upTo(maxDurationSum));
+        return new ProductionSchedule(taskList, dependencyList, StartTimes.upTo(maxDurationSum));
     }
 
 }

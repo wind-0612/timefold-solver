@@ -7,8 +7,8 @@ import java.util.List;
 import java.util.Random;
 
 import ai.timefold.solver.examples.banquet.common.TimeGrid;
-import ai.timefold.solver.examples.banquet.domain.BanquetSchedule;
 import ai.timefold.solver.examples.banquet.domain.DependencyAnchor;
+import ai.timefold.solver.examples.banquet.domain.ProductionSchedule;
 
 /**
  * Giffler-Thompson active schedule generator for pure job shop instances.
@@ -47,7 +47,7 @@ public final class GifflerThompson {
      * @param solution the planning problem
      * @return the job chains, or null when the solution is not a pure job shop
      */
-    public static List<List<Integer>> jobChains(BanquetSchedule solution) {
+    public static List<List<Integer>> jobChains(ProductionSchedule solution) {
         var tasks = solution.getTaskList();
         var taskCount = tasks.size();
         var indexById = new HashMap<String, Integer>();

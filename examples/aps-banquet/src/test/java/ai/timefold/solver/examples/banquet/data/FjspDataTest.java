@@ -7,8 +7,8 @@ import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 
-import ai.timefold.solver.examples.banquet.domain.CookingTask;
-import ai.timefold.solver.examples.banquet.domain.KitchenResource;
+import ai.timefold.solver.examples.banquet.domain.ProductionResource;
+import ai.timefold.solver.examples.banquet.domain.ProductionTask;
 import ai.timefold.solver.examples.banquet.settings.ApplicationSettings;
 import ai.timefold.solver.examples.banquet.solver.BanquetSolver;
 
@@ -30,7 +30,7 @@ class FjspDataTest {
     @Test
     void parsesHurinkInstanceWithCandidateMachines() throws Exception {
         var problem = FjspData.createSchedule(FJSP_ROOT, "hurink/edata/la01.txt");
-        var tasksById = new HashMap<String, CookingTask>();
+        var tasksById = new HashMap<String, ProductionTask>();
         for (var task : problem.getTaskList()) {
             tasksById.put(task.getId(), task);
         }
@@ -38,12 +38,12 @@ class FjspDataTest {
         assertThat(problem.getTaskList()).hasSize(50);
         assertThat(problem.getDependencyList()).hasSize(40);
         var fixed = tasksById.get("J1-O1");
-        assertThat(fixed.getCandidateResources()).containsExactly(KitchenResource.of("M1"));
-        assertThat(fixed.getResource()).isEqualTo(KitchenResource.of("M1"));
+        assertThat(fixed.getCandidateResources()).containsExactly(ProductionResource.of("M1"));
+        assertThat(fixed.getResource()).isEqualTo(ProductionResource.of("M1"));
         assertThat(fixed.getDurationMinutes()).isEqualTo(21);
         var flexible = tasksById.get("J1-O5");
-        assertThat(flexible.getCandidateResources()).containsExactly(KitchenResource.of("M2"),
-                KitchenResource.of("M4"));
+        assertThat(flexible.getCandidateResources()).containsExactly(ProductionResource.of("M2"),
+                ProductionResource.of("M4"));
         assertThat(flexible.getDurationMinutes()).isEqualTo(34);
         assertThat(flexible.getCandidateResources()).contains(flexible.getResource());
     }
@@ -84,14 +84,14 @@ class FjspDataTest {
     @Test
     void parsesVariableProcessingTimesAndDurations() throws Exception {
         var problem = FjspData.createSchedule(FJSP_ROOT, "brandimarte/mk01.txt");
-        var tasksById = new HashMap<String, CookingTask>();
+        var tasksById = new HashMap<String, ProductionTask>();
         for (var task : problem.getTaskList()) {
             tasksById.put(task.getId(), task);
         }
 
         assertThat(problem.getTaskList()).hasSize(55);
         var first = tasksById.get("J1-O1");
-        assertThat(first.getCandidateResources()).containsExactly(KitchenResource.of("M0"), KitchenResource.of("M2"));
+        assertThat(first.getCandidateResources()).containsExactly(ProductionResource.of("M0"), ProductionResource.of("M2"));
         assertThat(first.getCandidateDurations()).containsExactly(5, 4);
     }
 

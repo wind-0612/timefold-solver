@@ -1,7 +1,7 @@
 package ai.timefold.solver.examples.banquet.data;
 
 import ai.timefold.solver.examples.banquet.domain.DependencyAnchor;
-import ai.timefold.solver.examples.banquet.domain.KitchenResource;
+import ai.timefold.solver.examples.banquet.domain.ProductionResource;
 import ai.timefold.solver.examples.banquet.domain.TaskDependency;
 
 /** Naming and dependency conventions shared by the instance parsers. */
@@ -22,8 +22,8 @@ final class InstanceSupport {
         return "工序 " + operation;
     }
 
-    static KitchenResource machine(int machineIndex) {
-        return KitchenResource.of("M" + machineIndex);
+    static ProductionResource machine(int machineIndex) {
+        return ProductionResource.of("M" + machineIndex);
     }
 
     static TaskDependency jobChainDependency(String previousTaskId, String taskId) {

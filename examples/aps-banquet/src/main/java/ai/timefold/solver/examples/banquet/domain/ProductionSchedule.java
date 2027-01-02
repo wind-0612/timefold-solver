@@ -12,12 +12,12 @@ import ai.timefold.solver.core.api.domain.solution.ProblemFactCollectionProperty
 import ai.timefold.solver.core.api.domain.valuerange.ValueRangeProvider;
 import ai.timefold.solver.core.api.score.HardMediumSoftScore;
 
-/** A finite-capacity cooking plan for the APS banquet model. */
+/** A finite-capacity production schedule for the APS model. */
 @PlanningSolution
-public final class BanquetSchedule {
+public final class ProductionSchedule {
 
     @PlanningEntityCollectionProperty
-    private List<CookingTask> taskList;
+    private List<ProductionTask> taskList;
 
     @ProblemFactCollectionProperty
     private List<TaskDependency> dependencyList;
@@ -33,7 +33,7 @@ public final class BanquetSchedule {
     private HardMediumSoftScore score;
 
     /** Required for planning cloning. */
-    public BanquetSchedule() {
+    public ProductionSchedule() {
     }
 
     /**
@@ -41,7 +41,7 @@ public final class BanquetSchedule {
      * @param dependencyList the timing dependencies between tasks
      * @param startMinuteList the candidate start minutes
      */
-    public BanquetSchedule(List<CookingTask> taskList, List<TaskDependency> dependencyList,
+    public ProductionSchedule(List<ProductionTask> taskList, List<TaskDependency> dependencyList,
             List<Integer> startMinuteList) {
         this(taskList, dependencyList, startMinuteList, List.of());
     }
@@ -52,7 +52,7 @@ public final class BanquetSchedule {
      * @param startMinuteList the candidate start minutes
      * @param calendarList the working windows per resource, or empty for a 24x7 calendar
      */
-    public BanquetSchedule(List<CookingTask> taskList, List<TaskDependency> dependencyList,
+    public ProductionSchedule(List<ProductionTask> taskList, List<TaskDependency> dependencyList,
             List<Integer> startMinuteList, List<ResourceCalendar> calendarList) {
         this.taskList = taskList;
         this.dependencyList = dependencyList;
@@ -74,7 +74,7 @@ public final class BanquetSchedule {
     }
 
     /** @return the planning tasks. */
-    public List<CookingTask> getTaskList() {
+    public List<ProductionTask> getTaskList() {
         return taskList;
     }
 
@@ -95,8 +95,8 @@ public final class BanquetSchedule {
 
     /** @return the resources that the tasks can use. */
     @ValueRangeProvider(id = "resourceRange")
-    public List<KitchenResource> getResourceList() {
-        var resources = new LinkedHashSet<KitchenResource>();
+    public List<ProductionResource> getResourceList() {
+        var resources = new LinkedHashSet<ProductionResource>();
         for (var task : taskList) {
             resources.addAll(task.getCandidateResources());
         }
