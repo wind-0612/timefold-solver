@@ -51,6 +51,18 @@ class GanttReportTest {
     }
 
     @Test
+    void handlesTasksWithoutOrderInInteractiveControls() throws Exception {
+        var task = new CookingTask("T1", "菜品", "工序", KitchenResource.WOK, 5, 0);
+        var schedule = new BanquetSchedule(List.of(task), List.of(), StartTimes.upTo(10));
+        var output = tempDir.resolve("no-order.html");
+
+        GanttReport.write(List.of(new GanttReport.Scenario("无订单任务", schedule)), output);
+
+        var html = Files.readString(output);
+        assertThat(html).contains("data-bar=\"T1\"", "未分配订单");
+    }
+
+    @Test
     void rendersMultipleScenariosWithTabs() throws Exception {
         var task = new CookingTask("T1", "菜品", "工序", KitchenResource.WOK, 5, 0);
         var schedule = new BanquetSchedule(List.of(task), List.of(), StartTimes.upTo(10));

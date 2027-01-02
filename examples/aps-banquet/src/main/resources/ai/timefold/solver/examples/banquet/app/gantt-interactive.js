@@ -3,6 +3,8 @@
 
   const DATA = JSON.parse(document.getElementById("schedule-data").textContent);
   const BAR_COLORS = ["#0969da", "#1a7f37", "#cf222e", "#8250df", "#bf3989", "#9a6700", "#0e7490", "#57606a"];
+  const UNASSIGNED = "__none__";
+  let cachedTip = null;
   const esc = s => String(s).replace(/[&<"]/g, c => ({ "&": "&amp;", "<": "&lt;", '"': "&quot;" }[c]));
   const clone = o => JSON.parse(JSON.stringify(o));
   const pct = (minute, horizon) => (100 * minute / horizon).toFixed(3);
@@ -31,8 +33,13 @@
     return r ? r.name : id;
   }
   function orderDue(s, orderId) {
+    if (!orderId) return null;
     const o = s.orders.find(x => x.id === orderId);
-    return o ? o.due : 0;
+    return o ? o.due : null;
+  }
+  function isLate(s, t) {
+    const due = orderDue(s, t.order);
+    return due !== null && t.end > due;
   }
   function computeTardiness(tasks, orders) {
     let total = 0;
@@ -198,7 +205,8 @@
     const colorByOrder = new Map(s.orders.map((o, i) => [o.id, BAR_COLORS[i % BAR_COLORS.length]]));
     const groups = s.view.group === "resource"
       ? s.resources.map(r => ({ key: r.id, label: r.name, kind: "resource" }))
-      : s.orders.map(o => ({ key: o.id, label: o.name, kind: "order" }));
+      : [ ...s.orders.map(o => ({ key: o.id, label: o.name, kind: "order" })),
+          ...(s.tasks.some(t => !t.order) ? [{ key: UNASSIGNED, label: "未分配订单", kind: "order" }] : []) ];
 
     for (const info of groups) {
       const row = document.createElement("div");
@@ -224,7 +232,7 @@
       }
       for (const t of s.tasks) {
         if (info.kind === "resource" && t.resource !== info.key) continue;
-        if (info.kind === "order" && t.order !== info.key) continue;
+        if (info.kind === "order" && (t.order || UNASSIGNED) !== info.key) continue;
         track.appendChild(createBar(s, t, colorByOrder.get(t.order) || "#57606a"));
       }
       row.append(label, track);
@@ -236,12 +244,13 @@
     const section = sectionOf(s.index);
     const a = analyze(s);
     const { orderFilter, statusFilter } = s.view;
+    cachedTip = null;
     for (const bar of section.querySelectorAll(".bar")) {
       const t = s.tasks.find(x => x.id === bar.dataset.bar);
       let visible = !!t;
-      if (t && orderFilter && t.order !== orderFilter) visible = false;
-      if (t && statusFilter === "late" && t.end <= orderDue(s, t.order)) visible = false;
-      if (t && statusFilter === "ontime" && t.end > orderDue(s, t.order)) visible = false;
+      if (t && orderFilter && (t.order || UNASSIGNED) !== orderFilter) visible = false;
+      if (t && statusFilter === "late" && !isLate(s, t)) visible = false;
+      if (t && statusFilter === "ontime" && isLate(s, t)) visible = false;
       if (t && statusFilter === "conflict" && !a.conflicts.has(t.id)) visible = false;
       bar.classList.toggle("is-hidden", !visible);
       bar.classList.toggle("conflict", a.conflicts.has(bar.dataset.bar));
@@ -300,7 +309,7 @@
     const order = s.orders.find(o => o.id === t.order);
     const status = a.conflicts.has(t.id)
       ? '<span class="badge fail">存在冲突</span>'
-      : (order && t.end > order.due ? '<span class="badge warn">已逾期</span>' : '<span class="badge pass">正常</span>');
+      : (isLate(s, t) ? '<span class="badge warn">已逾期</span>' : '<span class="badge pass">正常</span>');
     return "<strong>" + esc(t.dish) + " / " + esc(t.operation) + "</strong>" +
       '<div class="tt-row">任务 <b>' + esc(t.id) + "</b> · " + status + "</div>" +
       '<div class="tt-row">资源 <b>' + esc(resourceName(s, t.resource)) + "</b></div>" +
@@ -476,41 +485,51 @@
       if (state.selectedId === d.task.id) refreshDetail(d.task.id);
     });
 
-    const finishDrag = e => {
+    const finishDrag = (e, cancelled) => {
       if (!state.drag || state.drag.pointerId !== e.pointerId) return;
       const d = state.drag;
       d.bar.classList.remove("dragging");
       pill.classList.remove("show");
       guide.classList.remove("show");
       state.drag = null;
-      if (!d.moved) {
+      if (cancelled) {
+        d.task.start = d.origStart;
+        d.task.duration = d.origDuration;
+        d.task.end = d.origStart + d.origDuration;
+        d.bar.style.left = pct(d.origStart, d.scenario.horizon) + "%";
+        d.bar.style.width = pct(d.origDuration, d.scenario.horizon) + "%";
+        d.bar.title = d.task.dish + " · " + d.task.operation + " [" + d.task.start + ", " + d.task.end + ")";
+        toast("已取消拖拽");
+      } else if (!d.moved) {
         openDetail(d.task.id);
       } else {
         const diff = d.mode === "move" ? d.task.start - d.origStart : d.task.duration - d.origDuration;
         if (diff !== 0) toast("已调整 " + d.task.id + "：" + (diff >= 0 ? "+" : "") + diff + " 分钟（可一键恢复）");
-        applyFilters(d.scenario);
-        updateKpis(d.scenario, analyze(d.scenario));
-        renderValidation();
       }
+      applyFilters(d.scenario);
+      updateKpis(d.scenario, analyze(d.scenario));
+      renderValidation();
+      if (state.selectedId === d.task.id) refreshDetail(d.task.id);
     };
-    gantt.addEventListener("pointerup", finishDrag);
-    gantt.addEventListener("pointercancel", finishDrag);
+    gantt.addEventListener("pointerup", e => finishDrag(e, false));
+    gantt.addEventListener("pointercancel", e => finishDrag(e, true));
 
     gantt.addEventListener("pointerover", e => {
       if (e.pointerType !== "mouse" || state.drag) return;
       const bar = e.target.closest(".bar");
       if (!bar) return;
       const t = s.tasks.find(x => x.id === bar.dataset.bar);
-      if (t) showTooltip(e, tooltipHtml(s, t));
+      if (t) {
+        cachedTip = tooltipHtml(s, t);
+        showTooltip(e, cachedTip);
+      }
     });
     gantt.addEventListener("pointermove", e => {
       if (e.pointerType !== "mouse" || state.drag) return;
       if (tooltip.classList.contains("show")) {
         const bar = e.target.closest(".bar");
-        if (bar) {
-          const t = s.tasks.find(x => x.id === bar.dataset.bar);
-          if (t) showTooltip(e, tooltipHtml(s, t));
-        } else hideTooltip();
+        if (bar && cachedTip) showTooltip(e, cachedTip);
+        else hideTooltip();
       }
     });
     gantt.addEventListener("pointerout", e => {
@@ -536,6 +555,7 @@
         t.duration = Math.max(1, Math.min(s.horizon - t.start, t.duration + delta));
         t.end = t.start + t.duration;
         bar.style.width = pct(t.duration, s.horizon) + "%";
+        bar.title = t.dish + " · " + t.operation + " [" + t.start + ", " + t.end + ")";
       } else {
         shiftTask(s, t, delta);
         return;
@@ -627,6 +647,12 @@
       const opt = document.createElement("option");
       opt.value = o.id;
       opt.textContent = o.name;
+      orderSelect.appendChild(opt);
+    }
+    if (s.tasks.some(t => !t.order)) {
+      const opt = document.createElement("option");
+      opt.value = UNASSIGNED;
+      opt.textContent = "未分配订单";
       orderSelect.appendChild(opt);
     }
     attachInteractions(section, s);

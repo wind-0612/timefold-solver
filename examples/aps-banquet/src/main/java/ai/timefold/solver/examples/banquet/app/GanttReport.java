@@ -16,8 +16,11 @@ import ai.timefold.solver.examples.banquet.domain.ProductionOrder;
 import ai.timefold.solver.examples.banquet.domain.ResourceCalendar;
 
 /**
- * Exports solved banquet schedules as a self-contained HTML resource Gantt chart with a
- * built-in JavaScript consistency check, plus a machine-readable JSON companion file.
+ * Exports solved banquet schedules as a self-contained interactive HTML resource Gantt chart,
+ * plus a machine-readable JSON companion file.
+ * <p>
+ * The chart supports drag-to-reschedule, timeline zoom, filtering, grouping, task details,
+ * and a live JavaScript consistency check.
  */
 public final class GanttReport {
 
