@@ -44,6 +44,8 @@ class OrderTardinessSchedulingTest {
 
         var solution = BanquetSolver.solve(problem, Duration.ofSeconds(2));
         assertThat(solution.getScore().hardScore()).isZero();
+        assertThat(solution.getScore().mediumScore()).isZero();
+        assertThat(solution.getTotalTardinessMinutes()).isZero();
         assertThat(solution.getMakespan()).isEqualTo(16);
     }
 

@@ -4,6 +4,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import ai.timefold.solver.examples.banquet.common.ScheduleObjective;
+
 /** Tabu tenures for task reordering moves and resource reassignment moves. */
 final class TabuMemory {
 
@@ -14,14 +16,14 @@ final class TabuMemory {
      * @param order the resource task order before the move
      * @param from the position of the moved task
      * @param to the target position
-     * @param makespan the candidate makespan
-     * @param bestMakespan the best makespan found so far
+     * @param objective the candidate objective
+     * @param bestObjective the best objective found so far
      * @param iteration the current iteration
-     * @return true when the move is not tabu or improves the best makespan
+     * @return true when the move is not tabu or improves the best objective
      */
-    boolean isBlockMoveAllowed(List<Integer> order, int from, int to, int makespan, int bestMakespan,
-            int iteration) {
-        if (makespan < bestMakespan) {
+    boolean isBlockMoveAllowed(List<Integer> order, int from, int to, ScheduleObjective objective,
+            ScheduleObjective bestObjective, int iteration) {
+        if (objective.compareTo(bestObjective) < 0) {
             return true;
         }
         var movedTask = order.get(from);
@@ -42,13 +44,14 @@ final class TabuMemory {
     /**
      * @param task the moved task
      * @param targetResource the target resource
-     * @param makespan the candidate makespan
-     * @param bestMakespan the best makespan found so far
+     * @param objective the candidate objective
+     * @param bestObjective the best objective found so far
      * @param iteration the current iteration
-     * @return true when the assignment is not tabu or improves the best makespan
+     * @return true when the assignment is not tabu or improves the best objective
      */
-    boolean isAssignAllowed(int task, int targetResource, int makespan, int bestMakespan, int iteration) {
-        if (makespan < bestMakespan) {
+    boolean isAssignAllowed(int task, int targetResource, ScheduleObjective objective,
+            ScheduleObjective bestObjective, int iteration) {
+        if (objective.compareTo(bestObjective) < 0) {
             return true;
         }
         var until = assignmentUntil.get(assignKey(task, targetResource));

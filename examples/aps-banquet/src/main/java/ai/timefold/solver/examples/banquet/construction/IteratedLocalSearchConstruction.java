@@ -5,6 +5,7 @@ import java.util.Random;
 import java.util.function.BooleanSupplier;
 
 import ai.timefold.solver.examples.banquet.common.ResourceOrders;
+import ai.timefold.solver.examples.banquet.common.ScheduleObjective;
 
 /**
  * Construction heuristic for non-job-shop models.
@@ -34,11 +35,12 @@ final class IteratedLocalSearchConstruction {
         var maxStart = model.maxStart;
         var random = new Random(0L);
         var restartCount = Math.max(MIN_RESTART_COUNT, BASE_RESTART_COUNT / taskCount);
+        var completionScratch = new long[model.orderCount];
         List<List<Integer>> currentOrders = null;
         int[] currentStarts = null;
-        var currentMakespan = Integer.MAX_VALUE;
+        var currentObjective = ScheduleObjective.INFEASIBLE;
         var bestStarts = new int[taskCount];
-        var bestMakespan = Integer.MAX_VALUE;
+        var bestObjective = ScheduleObjective.INFEASIBLE;
         var improvementCount = 0;
         for (var restart = 0; restart < restartCount && !terminated.getAsBoolean(); restart++) {
             if (currentOrders == null || restart % 2 == 0) {
@@ -74,12 +76,12 @@ final class IteratedLocalSearchConstruction {
                 currentOrders = perturbedOrders;
                 currentStarts = perturbedStarts;
             }
-            currentMakespan = OrderEvaluator.makespan(currentStarts, durations);
+            currentObjective = objectiveOf(currentStarts, model, completionScratch);
 
             // Steepest-descent 2-opt over resource task orders.
             var localOptimum = false;
             while (!localOptimum && !terminated.getAsBoolean()) {
-                var bestCandidateMakespan = currentMakespan;
+                var bestCandidateObjective = currentObjective;
                 List<List<Integer>> bestCandidateOrders = null;
                 int[] bestCandidateStarts = null;
                 for (var resource = 0; resource < resourceCount; resource++) {
@@ -94,9 +96,9 @@ final class IteratedLocalSearchConstruction {
                             if (candidateStarts == null) {
                                 continue;
                             }
-                            var candidateMakespan = OrderEvaluator.makespan(candidateStarts, durations);
-                            if (candidateMakespan < bestCandidateMakespan) {
-                                bestCandidateMakespan = candidateMakespan;
+                            var candidateObjective = objectiveOf(candidateStarts, model, completionScratch);
+                            if (candidateObjective.compareTo(bestCandidateObjective) < 0) {
+                                bestCandidateObjective = candidateObjective;
                                 bestCandidateOrders = candidateOrders;
                                 bestCandidateStarts = candidateStarts;
                             }
@@ -107,17 +109,23 @@ final class IteratedLocalSearchConstruction {
                     localOptimum = true;
                 } else {
                     currentOrders = bestCandidateOrders;
-                    currentMakespan = bestCandidateMakespan;
+                    currentObjective = bestCandidateObjective;
                     currentStarts = bestCandidateStarts;
                 }
             }
 
-            if (currentMakespan < bestMakespan) {
-                bestMakespan = currentMakespan;
+            if (currentObjective.compareTo(bestObjective) < 0) {
+                bestObjective = currentObjective;
                 bestStarts = currentStarts.clone();
-                reporter.improvement(++improvementCount, bestMakespan);
+                reporter.improvement(++improvementCount, bestObjective.makespan());
             }
         }
-        return new ConstructionResult(bestStarts, model.resources.clone(), bestMakespan, improvementCount);
+        return new ConstructionResult(bestStarts, model.resources.clone(), bestObjective.makespan(),
+                improvementCount, bestObjective);
+    }
+
+    private static ScheduleObjective objectiveOf(int[] starts, ConstructionModel model, long[] scratch) {
+        return OrderEvaluator.objective(starts, model.durations, model.orderOfTask, model.dueMinutes,
+                model.orderWeights, scratch);
     }
 }

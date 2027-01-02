@@ -4,6 +4,7 @@ import java.util.Arrays;
 import java.util.List;
 
 import ai.timefold.solver.examples.banquet.common.CandidateDurations;
+import ai.timefold.solver.examples.banquet.common.ScheduleObjective;
 import ai.timefold.solver.examples.banquet.common.TimeGrid;
 
 /**
@@ -39,10 +40,15 @@ final class PrecedenceNetwork {
     private final int[] candidateStarts;
     private final int[] topo;
     private final TimeGrid[] timeGrids;
+    private final int[] orderOfTask;
+    private final int[] dueMinutes;
+    private final int[] orderWeights;
+    private final long[] completionScratch;
 
     PrecedenceNetwork(int taskCount, int[] durations, int[] resources, int[][] candidateResources,
             int[][] candidateDurations, List<Integer> depFrom, List<Integer> depTo, List<Integer> depWeight,
-            boolean[] depFollowsDuration, TimeGrid[] timeGrids) {
+            boolean[] depFollowsDuration, TimeGrid[] timeGrids, int[] orderOfTask, int[] dueMinutes,
+            int[] orderWeights) {
         this.taskCount = taskCount;
         this.candidateResources = candidateResources;
         this.candidateDurations = candidateDurations;
@@ -63,6 +69,10 @@ final class PrecedenceNetwork {
         this.candidateStarts = new int[taskCount];
         this.topo = new int[taskCount];
         this.timeGrids = timeGrids;
+        this.orderOfTask = orderOfTask == null ? null : orderOfTask;
+        this.dueMinutes = dueMinutes == null ? new int[0] : dueMinutes;
+        this.orderWeights = orderWeights == null ? new int[0] : orderWeights;
+        this.completionScratch = new long[this.dueMinutes.length];
 
         var depCount = depFrom.size();
         this.depPredCount = new int[taskCount];
@@ -148,6 +158,22 @@ final class PrecedenceNetwork {
 
     int currentMakespan() {
         return makespan(starts);
+    }
+
+    ScheduleObjective currentObjective() {
+        return objective(starts);
+    }
+
+    ScheduleObjective candidateObjective() {
+        return objective(candidateStarts);
+    }
+
+    private ScheduleObjective objective(int[] startTimes) {
+        if (orderOfTask == null) {
+            return new ScheduleObjective(0, makespan(startTimes));
+        }
+        return ScheduleObjective.evaluate(startTimes, durations, orderOfTask, dueMinutes, orderWeights,
+                completionScratch);
     }
 
     int candidateMakespan() {

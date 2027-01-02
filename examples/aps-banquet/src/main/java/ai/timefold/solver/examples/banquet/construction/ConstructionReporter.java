@@ -1,5 +1,7 @@
 package ai.timefold.solver.examples.banquet.construction;
 
+import ai.timefold.solver.examples.banquet.common.ScheduleObjective;
+
 /** Prints construction progress when a non-empty label is configured. */
 final class ConstructionReporter {
 
@@ -29,8 +31,17 @@ final class ConstructionReporter {
      * @param makespan the best makespan
      */
     void finished(int count, int makespan) {
+        finished(count, new ScheduleObjective(0, makespan));
+    }
+
+    /**
+     * @param count the total number of improvements
+     * @param objective the best objective
+     */
+    void finished(int count, ScheduleObjective objective) {
         if (enabled) {
-            System.out.printf("%s构造阶段结束：共 %d 次改进，最优总工期 %d 分钟%n", prefix, count, makespan);
+            System.out.printf("%s构造阶段结束：共 %d 次改进，加权逾期 %d，总工期 %d 分钟%n", prefix, count,
+                    objective.weightedTardiness(), objective.makespan());
         }
     }
 }

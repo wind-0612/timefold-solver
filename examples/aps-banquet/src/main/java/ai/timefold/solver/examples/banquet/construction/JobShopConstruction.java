@@ -6,6 +6,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 
+import ai.timefold.solver.examples.banquet.common.ScheduleObjective;
 import ai.timefold.solver.examples.banquet.search.CriticalPathTabuSearch;
 
 /**
@@ -50,7 +51,7 @@ final class JobShopConstruction {
         var globalBest = new AtomicInteger(Integer.MAX_VALUE);
         var improvementCounter = new AtomicInteger();
         var logLock = new Object();
-        var storedBestMakespan = new int[] { Integer.MAX_VALUE };
+        var storedBestObjective = new ScheduleObjective[] { ScheduleObjective.INFEASIBLE };
         var storedBestStarts = new int[taskCount];
         var storedBestResources = new int[taskCount];
         var workers = new ArrayList<Thread>(workerCount);
@@ -86,11 +87,11 @@ final class JobShopConstruction {
                                         }
                                     }
                                 }
-                            }, model.timeGrids);
+                            }, model.timeGrids, model.orderOfTask, model.dueMinutes, model.orderWeights);
                     if (outcome != null) {
                         synchronized (storedBestStarts) {
-                            if (outcome.makespan() <= storedBestMakespan[0]) {
-                                storedBestMakespan[0] = outcome.makespan();
+                            if (outcome.objective().compareTo(storedBestObjective[0]) <= 0) {
+                                storedBestObjective[0] = outcome.objective();
                                 System.arraycopy(outcome.starts(), 0, storedBestStarts, 0, taskCount);
                                 System.arraycopy(outcome.resources(), 0, storedBestResources, 0, taskCount);
                             }
@@ -117,8 +118,8 @@ final class JobShopConstruction {
                 Thread.currentThread().interrupt();
             }
         }
-        var bestMakespan = storedBestMakespan[0];
-        return new ConstructionResult(storedBestStarts, storedBestResources, bestMakespan,
-                improvementCounter.get());
+        var bestObjective = storedBestObjective[0];
+        return new ConstructionResult(storedBestStarts, storedBestResources, bestObjective.makespan(),
+                improvementCounter.get(), bestObjective);
     }
 }

@@ -204,4 +204,22 @@ class CriticalPathTabuSearchTest {
         assertThat(outcome).isNotNull();
         assertThat(outcome.makespan()).isPositive();
     }
+
+    @Test
+    void tabuSearchPrioritizesHighWeightOrderWhenMakespanTies() {
+        var durations = new int[] { 8, 8 };
+        var resources = new int[] { 0, 0 };
+        var candidateResources = new int[][] { { 0 }, { 0 } };
+        var candidateDurations = new int[][] { { 8 }, { 8 } };
+        var initialOrders = List.of(List.of(1, 0));
+
+        var outcome = CriticalPathTabuSearch.search(initialOrders, 2, 1, durations, resources,
+                candidateResources, candidateDurations, List.of(), List.of(), List.of(), new boolean[0],
+                2000, new Random(0), () -> false, null, null, new int[] { 0, 1 }, new int[] { 10, 40 },
+                new int[] { 5, 1 });
+
+        assertThat(outcome).isNotNull();
+        assertThat(outcome.objective().weightedTardiness()).isZero();
+        assertThat(outcome.makespan()).isEqualTo(16);
+    }
 }

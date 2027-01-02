@@ -9,6 +9,7 @@ import ai.timefold.solver.examples.banquet.common.TimeGrid;
 import ai.timefold.solver.examples.banquet.domain.BanquetSchedule;
 import ai.timefold.solver.examples.banquet.domain.DependencyAnchor;
 import ai.timefold.solver.examples.banquet.domain.KitchenResource;
+import ai.timefold.solver.examples.banquet.domain.ProductionOrder;
 
 /**
  * Indexed view of a planning solution for the construction heuristics.
@@ -40,6 +41,10 @@ final class ConstructionModel {
     final List<List<Integer>> successors = new ArrayList<>();
     private final List<KitchenResource> resourceByIndex;
     final TimeGrid[] timeGrids;
+    final int orderCount;
+    final int[] orderOfTask;
+    final int[] dueMinutes;
+    final int[] orderWeights;
     final List<List<Integer>> jobChains;
 
     private ConstructionModel(BanquetSchedule solution) {
@@ -119,6 +124,22 @@ final class ConstructionModel {
         timeGrids = new TimeGrid[resourceCount];
         for (var i = 0; i < resourceCount; i++) {
             timeGrids[i] = gridByResource.getOrDefault(resourcesByIndex[i], TimeGrid.ALL_DAY);
+        }
+        var orderList = solution.getOrderList();
+        orderCount = orderList.size();
+        var orderIndexById = new HashMap<ProductionOrder, Integer>();
+        dueMinutes = new int[orderCount];
+        orderWeights = new int[orderCount];
+        for (var i = 0; i < orderCount; i++) {
+            var order = orderList.get(i);
+            orderIndexById.put(order, i);
+            dueMinutes[i] = order.dueMinute();
+            orderWeights[i] = order.weight();
+        }
+        orderOfTask = new int[taskCount];
+        for (var i = 0; i < taskCount; i++) {
+            var order = tasks.get(i).getOrder();
+            orderOfTask[i] = order == null ? -1 : orderIndexById.get(order);
         }
         jobChains = GifflerThompson.jobChains(solution);
     }

@@ -6,6 +6,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.IntConsumer;
 
 import ai.timefold.solver.examples.banquet.common.ResourceOrders;
+import ai.timefold.solver.examples.banquet.common.ScheduleObjective;
 import ai.timefold.solver.examples.banquet.common.TimeGrid;
 
 /**
@@ -28,14 +29,20 @@ public final class CriticalPathTabuSearch {
      * @param resources the resource index per task
      * @param starts the start minute per task
      * @param makespan the latest end minute
+     * @param objective the lexicographic objective of this schedule
      */
-    public record Outcome(List<List<Integer>> orders, int[] resources, int[] starts, int makespan) {
+    public record Outcome(List<List<Integer>> orders, int[] resources, int[] starts, int makespan,
+            ScheduleObjective objective) {
+
+        /** Creates an outcome with a makespan-only objective. */
+        public Outcome(List<List<Integer>> orders, int[] resources, int[] starts, int makespan) {
+            this(orders, resources, starts, makespan, new ScheduleObjective(0, makespan));
+        }
     }
 
     private static final int MOVE_NONE = 0;
     private static final int MOVE_BLOCK = 1;
     private static final int MOVE_ASSIGN = 2;
-    private static final int INFEASIBLE = Integer.MAX_VALUE;
     private static final int SMALL_INSTANCE_TASK_LIMIT = 200;
     /** Iterations without an improvement before a small instance enables boundary reinsertion. */
     private static final int REINSERTION_SWITCH_STAGNATION = 5000;
@@ -51,11 +58,12 @@ public final class CriticalPathTabuSearch {
 
     private CriticalPathTabuSearch(int taskCount, int resourceCount, int[] durations, int[] resources,
             int[][] candidateResources, int[][] candidateDurations, List<Integer> depFrom, List<Integer> depTo,
-            List<Integer> depWeight, boolean[] depFollowsDuration, TimeGrid[] timeGrids) {
+            List<Integer> depWeight, boolean[] depFollowsDuration, TimeGrid[] timeGrids, int[] orderOfTask,
+            int[] dueMinutes, int[] orderWeights) {
         this.taskCount = taskCount;
         this.resourceCount = resourceCount;
         this.network = new PrecedenceNetwork(taskCount, durations, resources, candidateResources, candidateDurations,
-                depFrom, depTo, depWeight, depFollowsDuration, timeGrids);
+                depFrom, depTo, depWeight, depFollowsDuration, timeGrids, orderOfTask, dueMinutes, orderWeights);
         this.analyzer = new CriticalBlockAnalyzer(taskCount);
         this.seenMoves = new SeenMoves(taskCount);
         this.timeGrids = timeGrids;
@@ -132,21 +140,25 @@ public final class CriticalPathTabuSearch {
             int iterationLimit, Random random, BooleanSupplier terminated, IntConsumer improvementListener) {
         return search(initialOrders, taskCount, resourceCount, durations, resources, candidateResources,
                 candidateDurations, depFrom, depTo, depWeight, depFollowsDuration, iterationLimit, random,
-                terminated, improvementListener, null);
+                terminated, improvementListener, null, null, null, null);
     }
 
     /**
-     * Runs tabu search with optional per-resource working windows.
+     * Runs tabu search with optional per-resource working windows and order due dates.
      *
      * @param timeGrids the working windows per resource, or null for a 24x7 calendar
+     * @param orderOfTask the dense order index per task, or null when tasks have no due dates
+     * @param dueMinutes the due minute per order
+     * @param orderWeights the tardiness weight per order
      */
     public static Outcome search(List<List<Integer>> initialOrders, int taskCount, int resourceCount,
             int[] durations, int[] resources, int[][] candidateResources, int[][] candidateDurations,
             List<Integer> depFrom, List<Integer> depTo, List<Integer> depWeight, boolean[] depFollowsDuration,
             int iterationLimit, Random random, BooleanSupplier terminated, IntConsumer improvementListener,
-            TimeGrid[] timeGrids) {
+            TimeGrid[] timeGrids, int[] orderOfTask, int[] dueMinutes, int[] orderWeights) {
         var search = new CriticalPathTabuSearch(taskCount, resourceCount, durations, resources, candidateResources,
-                candidateDurations, depFrom, depTo, depWeight, depFollowsDuration, timeGrids);
+                candidateDurations, depFrom, depTo, depWeight, depFollowsDuration, timeGrids, orderOfTask,
+                dueMinutes, orderWeights);
         return search.run(initialOrders, iterationLimit, random, terminated, improvementListener);
     }
 
@@ -159,11 +171,11 @@ public final class CriticalPathTabuSearch {
         if (!network.evaluate()) {
             return null;
         }
-        var currentMakespan = network.currentMakespan();
+        var currentObjective = network.currentObjective();
         var bestOrders = ResourceOrders.copy(currentOrders);
         var bestResources = network.copyResources();
         var bestStarts = network.copyStarts();
-        var bestMakespan = currentMakespan;
+        var bestObjective = currentObjective;
         var lastImprovement = 0;
         var reinsertion = false;
         var reinsertionEnabled = taskCount <= SMALL_INSTANCE_TASK_LIMIT;
@@ -172,17 +184,17 @@ public final class CriticalPathTabuSearch {
             if (reinsertionEnabled && !reinsertion && iteration - lastImprovement >= REINSERTION_SWITCH_STAGNATION) {
                 reinsertion = true;
             }
-            analyzer.analyze(currentOrders, network);
+            analyzer.analyze(currentOrders, network, currentObjective);
             var bestAllowedKind = MOVE_NONE;
             var bestAllowedA = -1;
             var bestAllowedB = -1;
             var bestAllowedC = -1;
-            var bestAllowedMakespan = Integer.MAX_VALUE;
+            var bestAllowedObjective = ScheduleObjective.INFEASIBLE;
             var bestAnyKind = MOVE_NONE;
             var bestAnyA = -1;
             var bestAnyB = -1;
             var bestAnyC = -1;
-            var bestAnyMakespan = Integer.MAX_VALUE;
+            var bestAnyObjective = ScheduleObjective.INFEASIBLE;
 
             for (var resource = 0; resource < resourceCount; resource++) {
                 var order = currentOrders.get(resource);
@@ -209,24 +221,23 @@ public final class CriticalPathTabuSearch {
                             continue;
                         }
                         var result = evaluateMove(currentOrders, resource, from, to);
-                        if (result == INFEASIBLE) {
+                        if (result == ScheduleObjective.INFEASIBLE) {
                             continue;
                         }
-                        if (result < bestAnyMakespan || (result == bestAnyMakespan && random.nextBoolean())) {
+                        if (isBetterOrTie(result, bestAnyObjective, random)) {
                             bestAnyKind = MOVE_BLOCK;
                             bestAnyA = resource;
                             bestAnyB = from;
                             bestAnyC = to;
-                            bestAnyMakespan = result;
+                            bestAnyObjective = result;
                         }
-                        if (tabuMemory.isBlockMoveAllowed(order, from, to, result, bestMakespan, iteration)
-                                && (result < bestAllowedMakespan
-                                        || (result == bestAllowedMakespan && random.nextBoolean()))) {
+                        if (tabuMemory.isBlockMoveAllowed(order, from, to, result, bestObjective, iteration)
+                                && isBetterOrTie(result, bestAllowedObjective, random)) {
                             bestAllowedKind = MOVE_BLOCK;
                             bestAllowedA = resource;
                             bestAllowedB = from;
                             bestAllowedC = to;
-                            bestAllowedMakespan = result;
+                            bestAllowedObjective = result;
                         }
                     }
                 }
@@ -249,24 +260,23 @@ public final class CriticalPathTabuSearch {
                     var gap = bestInsertionGap(currentOrders.get(candidate), candidateDuration, ready,
                             analyzer.tailOf(task), candidateGrid);
                     var result = evaluateAssignMove(currentOrders, task, candidate, gap);
-                    if (result == INFEASIBLE) {
+                    if (result == ScheduleObjective.INFEASIBLE) {
                         continue;
                     }
-                    if (result < bestAnyMakespan || (result == bestAnyMakespan && random.nextBoolean())) {
+                    if (isBetterOrTie(result, bestAnyObjective, random)) {
                         bestAnyKind = MOVE_ASSIGN;
                         bestAnyA = task;
                         bestAnyB = candidate;
                         bestAnyC = gap;
-                        bestAnyMakespan = result;
+                        bestAnyObjective = result;
                     }
-                    if (tabuMemory.isAssignAllowed(task, candidate, result, bestMakespan, iteration)
-                            && (result < bestAllowedMakespan
-                                    || (result == bestAllowedMakespan && random.nextBoolean()))) {
+                    if (tabuMemory.isAssignAllowed(task, candidate, result, bestObjective, iteration)
+                            && isBetterOrTie(result, bestAllowedObjective, random)) {
                         bestAllowedKind = MOVE_ASSIGN;
                         bestAllowedA = task;
                         bestAllowedB = candidate;
                         bestAllowedC = gap;
-                        bestAllowedMakespan = result;
+                        bestAllowedObjective = result;
                     }
                 }
             }
@@ -298,42 +308,48 @@ public final class CriticalPathTabuSearch {
                 // Should not happen: the candidate was feasible. Stop.
                 break;
             }
-            currentMakespan = network.currentMakespan();
+            currentObjective = network.currentObjective();
 
-            if (currentMakespan < bestMakespan) {
-                bestMakespan = currentMakespan;
+            if (currentObjective.compareTo(bestObjective) < 0) {
+                bestObjective = currentObjective;
                 bestOrders = ResourceOrders.copy(currentOrders);
                 bestResources = network.copyResources();
                 bestStarts = network.copyStarts();
                 lastImprovement = iteration;
                 if (improvementListener != null) {
-                    improvementListener.accept(bestMakespan);
+                    improvementListener.accept(bestObjective.makespan());
                 }
             }
         }
-        return new Outcome(bestOrders, bestResources, bestStarts, bestMakespan);
+        return new Outcome(bestOrders, bestResources, bestStarts, bestObjective.makespan(), bestObjective);
     }
 
-    private int evaluateMove(List<List<Integer>> orders, int resource, int from, int to) {
+    private static boolean isBetterOrTie(ScheduleObjective candidate, ScheduleObjective best, Random random) {
+        var comparison = candidate.compareTo(best);
+        return comparison < 0 || (comparison == 0 && random.nextBoolean());
+    }
+
+    private ScheduleObjective evaluateMove(List<List<Integer>> orders, int resource, int from, int to) {
         network.insertWithPosition(orders, resource, from, to);
         var feasible = network.evaluateCandidate();
         network.insertWithPosition(orders, resource, to, from);
         if (!feasible) {
-            return INFEASIBLE;
+            return ScheduleObjective.INFEASIBLE;
         }
-        return network.candidateMakespan();
+        return network.candidateObjective();
     }
 
-    private int evaluateAssignMove(List<List<Integer>> orders, int task, int targetResource, int targetPosition) {
+    private ScheduleObjective evaluateAssignMove(List<List<Integer>> orders, int task, int targetResource,
+            int targetPosition) {
         var sourceResource = network.resourceOfTask(task);
         var sourcePosition = network.positionOf(task);
         network.moveTaskToResource(orders, task, sourceResource, targetResource, targetPosition);
         var feasible = network.evaluateCandidate();
         network.moveTaskToResource(orders, task, targetResource, sourceResource, sourcePosition);
         if (!feasible) {
-            return INFEASIBLE;
+            return ScheduleObjective.INFEASIBLE;
         }
-        return network.candidateMakespan();
+        return network.candidateObjective();
     }
 
     private int bestInsertionGap(List<Integer> order, int duration, int ready, int taskTail, TimeGrid grid) {

@@ -3,6 +3,8 @@ package ai.timefold.solver.examples.banquet.search;
 import java.util.ArrayList;
 import java.util.List;
 
+import ai.timefold.solver.examples.banquet.common.ScheduleObjective;
+
 /**
  * Finds the critical path blocks of a schedule and enumerates their neighborhood moves.
  * <p>
@@ -39,8 +41,9 @@ final class CriticalBlockAnalyzer {
      *
      * @param orders the current task orders per resource
      * @param network the evaluated precedence network
+     * @param objective the objective of the current schedule
      */
-    void analyze(List<List<Integer>> orders, PrecedenceNetwork network) {
+    void analyze(List<List<Integer>> orders, PrecedenceNetwork network, ScheduleObjective objective) {
         // Tails: longest path from the end of each task to the end of the schedule.
         network.copyDurationsTo(tail);
         for (var k = taskCount - 1; k >= 0; k--) {
@@ -68,6 +71,7 @@ final class CriticalBlockAnalyzer {
         for (var i = 0; i < taskCount; i++) {
             critical[i] = network.start(i) + tail[i] == makespan;
         }
+        var duePressure = objective.weightedTardiness() > 0;
         blockCount = 0;
         for (var resource = 0; resource < orders.size(); resource++) {
             var order = orders.get(resource);
@@ -90,8 +94,9 @@ final class CriticalBlockAnalyzer {
                     blockResource[blockCount] = resource;
                     blockStartPosition[blockCount] = start;
                     blockEndPosition[blockCount] = k;
-                    blockAllowFirstSwap[blockCount] = network.start(order.get(start)) > 0;
-                    blockAllowLastSwap[blockCount] = network.start(order.get(k)) + network.duration(order.get(k)) < makespan;
+                    blockAllowFirstSwap[blockCount] = duePressure || network.start(order.get(start)) > 0;
+                    blockAllowLastSwap[blockCount] = duePressure
+                            || network.start(order.get(k)) + network.duration(order.get(k)) < makespan;
                     blockCount++;
                 }
                 k++;

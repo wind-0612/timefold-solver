@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Random;
 
 import ai.timefold.solver.examples.banquet.common.CandidateDurations;
+import ai.timefold.solver.examples.banquet.common.ScheduleObjective;
 import ai.timefold.solver.examples.banquet.common.TimeGrid;
 
 /** Shared operations on resource task orders and candidate resource assignments. */
@@ -178,6 +179,20 @@ public final class OrderEvaluator {
             }
         }
         return lowerBound;
+    }
+
+    /**
+     * @param starts the start minute per task
+     * @param durations the duration per task
+     * @param orderOfTask the dense order index per task, or -1 when the task has no order
+     * @param dueMinutes the due minute per order
+     * @param orderWeights the tardiness weight per order
+     * @param completionScratch reusable buffer of length {@code dueMinutes.length}
+     * @return the lexicographic objective of the given start assignment
+     */
+    public static ScheduleObjective objective(int[] starts, int[] durations, int[] orderOfTask, int[] dueMinutes,
+            int[] orderWeights, long[] completionScratch) {
+        return ScheduleObjective.evaluate(starts, durations, orderOfTask, dueMinutes, orderWeights, completionScratch);
     }
 
     /**

@@ -41,7 +41,7 @@ public final class BanquetConstructionCommand implements PhaseCommand<BanquetSch
         var result = model.jobChains != null
                 ? JobShopConstruction.run(model, reporter, context::isPhaseTerminated)
                 : IteratedLocalSearchConstruction.run(model, reporter, context::isPhaseTerminated);
-        reporter.finished(result.improvementCount(), result.makespan());
+        reporter.finished(result.improvementCount(), result.objective());
         if (result.makespan() == Integer.MAX_VALUE) {
             throw new IllegalStateException("No feasible resource order found.");
         }
