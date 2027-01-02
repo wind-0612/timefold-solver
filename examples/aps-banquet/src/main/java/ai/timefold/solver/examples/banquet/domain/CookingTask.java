@@ -5,6 +5,7 @@ import java.util.List;
 
 import ai.timefold.solver.core.api.domain.common.PlanningId;
 import ai.timefold.solver.core.api.domain.entity.PlanningEntity;
+import ai.timefold.solver.core.api.domain.entity.PlanningPin;
 import ai.timefold.solver.core.api.domain.variable.PlanningVariable;
 import ai.timefold.solver.core.api.domain.variable.ShadowSources;
 import ai.timefold.solver.core.api.domain.variable.ShadowVariable;
@@ -30,6 +31,9 @@ public final class CookingTask {
 
     @PlanningVariable(valueRangeProviderRefs = "startMinuteRange")
     private Integer startMinute;
+
+    @PlanningPin
+    private boolean pinned;
 
     /** Required for planning cloning. */
     public CookingTask() {
@@ -201,6 +205,16 @@ public final class CookingTask {
     /** @param startMinute the new start minute, or null before initialization. */
     public void setStartMinute(Integer startMinute) {
         this.startMinute = startMinute;
+    }
+
+    /** @return true when the solver must keep this task's planning variables unchanged. */
+    public boolean isPinned() {
+        return pinned;
+    }
+
+    /** @param pinned true to fix this task's planning variables during solving. */
+    public void setPinned(boolean pinned) {
+        this.pinned = pinned;
     }
 
     /** @return the end minute, or null before initialization. */

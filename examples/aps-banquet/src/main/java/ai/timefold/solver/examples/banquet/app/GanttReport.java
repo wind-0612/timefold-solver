@@ -89,8 +89,20 @@ public final class GanttReport {
         html.append("<div class=\"detail-actions\" id=\"detail-actions\"></div>\n</aside>\n");
         html.append("<div class=\"tooltip\" id=\"tooltip\" role=\"tooltip\"></div>\n");
         html.append("<div class=\"toast\" id=\"toast\" role=\"status\" aria-live=\"polite\"></div>\n");
+        html.append("<div class=\"detail-backdrop\" id=\"resolve-backdrop\"></div>\n");
+        html.append(
+                "<div class=\"resolve-dialog\" id=\"resolve-dialog\" role=\"dialog\" aria-label=\"提交重求解\" aria-hidden=\"true\">\n");
+        html.append("<div class=\"detail-head\"><div><h3>提交求解器重排</h3>");
+        html.append("<div class=\"sub\">固定已调整任务，其余任务由 Timefold 重新优化</div></div>");
+        html.append("<button class=\"btn icon\" id=\"resolve-close\" aria-label=\"关闭\">×</button></div>\n");
+        html.append("<div class=\"detail-body\"><p class=\"sub\" id=\"resolve-summary\"></p>");
+        html.append("<pre class=\"command\" id=\"resolve-command\"></pre>");
+        html.append("<p class=\"check-note\">下载请求文件后，在项目根目录执行以上命令；新甘特图会写入指定输出文件。</p></div>\n");
+        html.append("<div class=\"detail-actions\"><button class=\"btn primary\" id=\"resolve-download\">下载请求文件</button>");
+        html.append("<button class=\"btn\" id=\"resolve-copy\">复制命令</button></div>\n</div>\n");
         html.append("<script id=\"schedule-data\" type=\"application/json\">")
                 .append(renderJson(scenarios)).append("</script>\n");
+        html.append("<script>\n").append(readResource("gantt-constraints.js")).append("\n</script>\n");
         html.append("<script>\n").append(readResource("gantt-interactive.js")).append("\n</script>\n</body>\n</html>\n");
         return html.toString();
     }
@@ -220,11 +232,15 @@ public final class GanttReport {
                 .append("data-zoom-range aria-label=\"时间轴缩放比例\">");
         html.append("<button class=\"btn icon\" type=\"button\" data-zoom-in aria-label=\"放大时间轴\">+</button>");
         html.append("<span class=\"zoom-value\" data-zoom-value>100%</span></div>\n");
-        html.append("<div class=\"tool-group\"><button class=\"btn\" type=\"button\" data-reset>恢复求解结果</button>");
-        html.append("<button class=\"btn primary\" type=\"button\" data-export>导出调整数据</button></div>\n");
+        html.append(
+                "<div class=\"tool-group\"><button class=\"btn\" type=\"button\" data-snap-toggle aria-pressed=\"true\">约束吸附：开</button>");
+        html.append("<button class=\"btn\" type=\"button\" data-repair>一键修复冲突</button>");
+        html.append("<button class=\"btn\" type=\"button\" data-reset>恢复求解结果</button>");
+        html.append("<button class=\"btn\" type=\"button\" data-export>导出调整数据</button>");
+        html.append("<button class=\"btn primary\" type=\"button\" data-resolve>提交重求解</button></div>\n");
         html.append("</div>\n");
-        html.append("<p class=\"hint\"><strong>交互提示：</strong>拖动任务条改开始时间，拖动右边缘改工期；")
-                .append("点击任务查看详情，悬停查看关键信息；支持键盘方向键微调与触屏双指缩放。</p>\n");
+        html.append("<p class=\"hint\"><strong>交互提示：</strong>默认开启约束吸附，拖到冲突位置会自动吸附到最近可行时刻；")
+                .append("关闭吸附可试算冲突并「一键修复」；点击任务查看详情与固定状态；支持键盘方向键与触屏双指缩放。</p>\n");
     }
 
     private static void appendKpi(StringBuilder html, String label, String value) {

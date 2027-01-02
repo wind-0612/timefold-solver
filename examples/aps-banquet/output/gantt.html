@@ -100,6 +100,9 @@ h2 { font-size: 16px; margin: 0 0 12px; }
   box-shadow: 0 4px 12px rgba(31, 35, 40, .28); outline: 2px solid var(--fg); outline-offset: 1px; }
 .bar.selected { outline: 2px solid var(--fg); outline-offset: 2px; z-index: 7; }
 .bar.conflict { outline: 2px solid var(--fail-fg); outline-offset: 1px; z-index: 7; }
+.bar.pinned::before { content: ""; position: absolute; left: 4px; top: 4px; width: 6px; height: 6px;
+  border-radius: 50%; background: #ffffff; border: 1px solid rgba(0, 0, 0, 0.35); }
+.bar.pinned .bar-text { padding-left: 8px; }
 .bar.is-hidden { opacity: 0; pointer-events: none; transform: scale(.96); }
 .bar-text { pointer-events: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bar-resize { position: absolute; right: 0; top: 0; bottom: 0; width: 12px;
@@ -168,6 +171,17 @@ th { color: var(--muted); font-weight: 600; background: var(--bg); }
 .detail-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 18px;
   border-top: 1px solid var(--border); background: var(--bg); }
 
+/* 重求解指令面板 */
+.resolve-dialog { position: fixed; top: 50%; left: 50%; z-index: 61;
+  width: min(560px, calc(100vw - 32px)); max-height: 80vh; display: flex; flex-direction: column;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(31, 35, 40, .16); transform: translate(-50%, -46%);
+  opacity: 0; pointer-events: none; transition: transform .2s ease, opacity .2s ease; }
+.resolve-dialog.open { transform: translate(-50%, -50%); opacity: 1; pointer-events: auto; }
+.command { margin: 10px 0; padding: 10px 12px; background: var(--bg); border: 1px solid var(--border);
+  border-radius: 6px; font: 12px/1.6 ui-monospace, Consolas, monospace; color: var(--fg);
+  white-space: pre-wrap; word-break: break-all; }
+
 /* 轻量反馈提示 */
 .toast { position: fixed; left: 50%; bottom: 24px; z-index: 70;
   transform: translate(-50%, 12px); background: var(--fg); color: #ffffff;
@@ -213,9 +227,9 @@ th { color: var(--muted); font-weight: 600; background: var(--bg); }
 <div class="tool-group"><label class="tool-label" for="filter-order-0">订单</label><select class="select" id="filter-order-0" data-filter-order><option value="">全部订单</option></select></div>
 <div class="tool-group"><label class="tool-label" for="filter-status-0">状态</label><select class="select" id="filter-status-0" data-filter-status><option value="all">全部任务</option><option value="ontime">准时任务</option><option value="late">逾期任务</option><option value="conflict">存在冲突</option></select></div>
 <div class="tool-group"><span class="tool-label">缩放</span><button class="btn icon" type="button" data-zoom-out aria-label="缩小时间轴">−</button><input class="zoom-range" type="range" min="1" max="4" step="0.25" value="1" data-zoom-range aria-label="时间轴缩放比例"><button class="btn icon" type="button" data-zoom-in aria-label="放大时间轴">+</button><span class="zoom-value" data-zoom-value>100%</span></div>
-<div class="tool-group"><button class="btn" type="button" data-reset>恢复求解结果</button><button class="btn primary" type="button" data-export>导出调整数据</button></div>
+<div class="tool-group"><button class="btn" type="button" data-snap-toggle aria-pressed="true">约束吸附：开</button><button class="btn" type="button" data-repair>一键修复冲突</button><button class="btn" type="button" data-reset>恢复求解结果</button><button class="btn" type="button" data-export>导出调整数据</button><button class="btn primary" type="button" data-resolve>提交重求解</button></div>
 </div>
-<p class="hint"><strong>交互提示：</strong>拖动任务条改开始时间，拖动右边缘改工期；点击任务查看详情，悬停查看关键信息；支持键盘方向键微调与触屏双指缩放。</p>
+<p class="hint"><strong>交互提示：</strong>默认开启约束吸附，拖到冲突位置会自动吸附到最近可行时刻；关闭吸附可试算冲突并「一键修复」；点击任务查看详情与固定状态；支持键盘方向键与触屏双指缩放。</p>
 <div class="gantt-scroll">
 <div class="gantt">
 <div class="row axis-row"><div class="lane-label">资源 / 分钟</div><div class="axis"><div class="tick" style="left:0.000%"></div><div class="tick-label" style="left:0.000%">0</div><div class="tick" style="left:20.833%"></div><div class="tick-label" style="left:20.833%">10</div><div class="tick" style="left:41.667%"></div><div class="tick-label" style="left:41.667%">20</div><div class="tick" style="left:62.500%"></div><div class="tick-label" style="left:62.500%">30</div><div class="tick" style="left:83.333%"></div><div class="tick-label" style="left:83.333%">40</div></div></div>
@@ -244,9 +258,9 @@ th { color: var(--muted); font-weight: 600; background: var(--bg); }
 <div class="tool-group"><label class="tool-label" for="filter-order-1">订单</label><select class="select" id="filter-order-1" data-filter-order><option value="">全部订单</option></select></div>
 <div class="tool-group"><label class="tool-label" for="filter-status-1">状态</label><select class="select" id="filter-status-1" data-filter-status><option value="all">全部任务</option><option value="ontime">准时任务</option><option value="late">逾期任务</option><option value="conflict">存在冲突</option></select></div>
 <div class="tool-group"><span class="tool-label">缩放</span><button class="btn icon" type="button" data-zoom-out aria-label="缩小时间轴">−</button><input class="zoom-range" type="range" min="1" max="4" step="0.25" value="1" data-zoom-range aria-label="时间轴缩放比例"><button class="btn icon" type="button" data-zoom-in aria-label="放大时间轴">+</button><span class="zoom-value" data-zoom-value>100%</span></div>
-<div class="tool-group"><button class="btn" type="button" data-reset>恢复求解结果</button><button class="btn primary" type="button" data-export>导出调整数据</button></div>
+<div class="tool-group"><button class="btn" type="button" data-snap-toggle aria-pressed="true">约束吸附：开</button><button class="btn" type="button" data-repair>一键修复冲突</button><button class="btn" type="button" data-reset>恢复求解结果</button><button class="btn" type="button" data-export>导出调整数据</button><button class="btn primary" type="button" data-resolve>提交重求解</button></div>
 </div>
-<p class="hint"><strong>交互提示：</strong>拖动任务条改开始时间，拖动右边缘改工期；点击任务查看详情，悬停查看关键信息；支持键盘方向键微调与触屏双指缩放。</p>
+<p class="hint"><strong>交互提示：</strong>默认开启约束吸附，拖到冲突位置会自动吸附到最近可行时刻；关闭吸附可试算冲突并「一键修复」；点击任务查看详情与固定状态；支持键盘方向键与触屏双指缩放。</p>
 <div class="gantt-scroll">
 <div class="gantt">
 <div class="row axis-row"><div class="lane-label">资源 / 分钟</div><div class="axis"><div class="tick" style="left:0.000%"></div><div class="tick-label" style="left:0.000%">0</div><div class="tick" style="left:17.241%"></div><div class="tick-label" style="left:17.241%">10</div><div class="tick" style="left:34.483%"></div><div class="tick-label" style="left:34.483%">20</div><div class="tick" style="left:51.724%"></div><div class="tick-label" style="left:51.724%">30</div><div class="tick" style="left:68.966%"></div><div class="tick-label" style="left:68.966%">40</div><div class="tick" style="left:86.207%"></div><div class="tick-label" style="left:86.207%">50</div></div></div>
@@ -275,10 +289,237 @@ th { color: var(--muted); font-weight: 600; background: var(--bg); }
 </aside>
 <div class="tooltip" id="tooltip" role="tooltip"></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="detail-backdrop" id="resolve-backdrop"></div>
+<div class="resolve-dialog" id="resolve-dialog" role="dialog" aria-label="提交重求解" aria-hidden="true">
+<div class="detail-head"><div><h3>提交求解器重排</h3><div class="sub">固定已调整任务，其余任务由 Timefold 重新优化</div></div><button class="btn icon" id="resolve-close" aria-label="关闭">×</button></div>
+<div class="detail-body"><p class="sub" id="resolve-summary"></p><pre class="command" id="resolve-command"></pre><p class="check-note">下载请求文件后，在项目根目录执行以上命令；新甘特图会写入指定输出文件。</p></div>
+<div class="detail-actions"><button class="btn primary" id="resolve-download">下载请求文件</button><button class="btn" id="resolve-copy">复制命令</button></div>
+</div>
 <script id="schedule-data" type="application/json">{"scenarios":[
 {"index":0,"title":"基础排程：6 道菜","horizon":48,"makespan":43,"totalWeightedTardiness":0,"resources":[{"id":"STEAMER","name":"蒸锅"},{"id":"FRYER","name":"炸锅"},{"id":"WOK","name":"炒锅"},{"id":"PREPARATION","name":"配菜员"}],"orders":[{"id":"ORDER-凉菜拼盘","name":"凉菜拼盘","due":120,"weight":1},{"id":"ORDER-糖醋里脊","name":"糖醋里脊","due":120,"weight":1},{"id":"ORDER-西湖醋鱼","name":"西湖醋鱼","due":120,"weight":1},{"id":"ORDER-宫保鸡丁","name":"宫保鸡丁","due":120,"weight":1},{"id":"ORDER-清蒸河蟹","name":"清蒸河蟹","due":120,"weight":1},{"id":"ORDER-锅巴肉片","name":"锅巴肉片","due":120,"weight":1}],"tasks":[{"id":"A-steam","dish":"凉菜拼盘","operation":"蒸腊肉","resource":"STEAMER","start":0,"end":6,"duration":6,"order":"ORDER-凉菜拼盘"},{"id":"A-fry","dish":"凉菜拼盘","operation":"炸排骨","resource":"FRYER","start":0,"end":8,"duration":8,"order":"ORDER-凉菜拼盘"},{"id":"A-peanut","dish":"凉菜拼盘","operation":"煮花生米","resource":"WOK","start":0,"end":10,"duration":10,"order":"ORDER-凉菜拼盘"},{"id":"A-plate","dish":"凉菜拼盘","operation":"凉菜装盘","resource":"PREPARATION","start":27,"end":32,"duration":5,"order":"ORDER-凉菜拼盘"},{"id":"B-prep","dish":"糖醋里脊","operation":"配菜","resource":"PREPARATION","start":0,"end":5,"duration":5,"order":"ORDER-糖醋里脊"},{"id":"B-fry","dish":"糖醋里脊","operation":"炸里脊","resource":"FRYER","start":8,"end":16,"duration":8,"order":"ORDER-糖醋里脊"},{"id":"B-stir","dish":"糖醋里脊","operation":"炒里脊","resource":"WOK","start":18,"end":23,"duration":5,"order":"ORDER-糖醋里脊"},{"id":"C-prep","dish":"西湖醋鱼","operation":"配菜","resource":"PREPARATION","start":20,"end":27,"duration":7,"order":"ORDER-西湖醋鱼"},{"id":"C-fry","dish":"西湖醋鱼","operation":"煎鱼","resource":"FRYER","start":28,"end":33,"duration":5,"order":"ORDER-西湖醋鱼"},{"id":"C-steam","dish":"西湖醋鱼","operation":"蒸鱼","resource":"STEAMER","start":33,"end":43,"duration":10,"order":"ORDER-西湖醋鱼"},{"id":"D-prep","dish":"宫保鸡丁","operation":"配菜","resource":"PREPARATION","start":10,"end":20,"duration":10,"order":"ORDER-宫保鸡丁"},{"id":"D-fry","dish":"宫保鸡丁","operation":"炸鸡丁","resource":"FRYER","start":23,"end":28,"duration":5,"order":"ORDER-宫保鸡丁"},{"id":"D-stir","dish":"宫保鸡丁","operation":"炒鸡丁","resource":"WOK","start":31,"end":43,"duration":12,"order":"ORDER-宫保鸡丁"},{"id":"E-steam","dish":"清蒸河蟹","operation":"蒸螃蟹","resource":"STEAMER","start":18,"end":33,"duration":15,"order":"ORDER-清蒸河蟹"},{"id":"E-prep","dish":"清蒸河蟹","operation":"配菜","resource":"PREPARATION","start":33,"end":38,"duration":5,"order":"ORDER-清蒸河蟹"},{"id":"F-prep","dish":"锅巴肉片","operation":"配菜","resource":"PREPARATION","start":5,"end":10,"duration":5,"order":"ORDER-锅巴肉片"},{"id":"F-steam","dish":"锅巴肉片","operation":"蒸锅巴","resource":"STEAMER","start":10,"end":18,"duration":8,"order":"ORDER-锅巴肉片"},{"id":"F-fry","dish":"锅巴肉片","operation":"炸肉","resource":"FRYER","start":18,"end":23,"duration":5,"order":"ORDER-锅巴肉片"},{"id":"F-stir","dish":"锅巴肉片","operation":"炒菜","resource":"WOK","start":23,"end":31,"duration":8,"order":"ORDER-锅巴肉片"}],"dependencies":[{"id":"A-steam-plate","from":"A-steam","to":"A-plate","anchor":"END","minDelay":10,"maxDelay":2147483647},{"id":"A-fry-plate","from":"A-fry","to":"A-plate","anchor":"END","minDelay":5,"maxDelay":2147483647},{"id":"A-peanut-plate","from":"A-peanut","to":"A-plate","anchor":"END","minDelay":15,"maxDelay":2147483647},{"id":"B-prep-fry","from":"B-prep","to":"B-fry","anchor":"END","minDelay":0,"maxDelay":2147483647},{"id":"B-fry-stir","from":"B-fry","to":"B-stir","anchor":"END","minDelay":2,"maxDelay":2},{"id":"C-prep-fry","from":"C-prep","to":"C-fry","anchor":"END","minDelay":0,"maxDelay":2147483647},{"id":"C-fry-steam","from":"C-fry","to":"C-steam","anchor":"END","minDelay":0,"maxDelay":2147483647},{"id":"D-prep-fry","from":"D-prep","to":"D-fry","anchor":"END","minDelay":0,"maxDelay":2147483647},{"id":"D-fry-stir","from":"D-fry","to":"D-stir","anchor":"END","minDelay":0,"maxDelay":2147483647},{"id":"E-steam-prep","from":"E-steam","to":"E-prep","anchor":"END","minDelay":0,"maxDelay":2147483647},{"id":"F-prep-steam","from":"F-prep","to":"F-steam","anchor":"END","minDelay":0,"maxDelay":2147483647},{"id":"F-prep-fry","from":"F-prep","to":"F-fry","anchor":"END","minDelay":0,"maxDelay":2147483647},{"id":"F-steam-fry","from":"F-steam","to":"F-fry","anchor":"END","minDelay":0,"maxDelay":2147483647},{"id":"F-fry-stir","from":"F-fry","to":"F-stir","anchor":"END","minDelay":0,"maxDelay":0}],"calendars":[]},
 {"index":1,"title":"插单排程：增加丸子汤","horizon":58,"makespan":53,"totalWeightedTardiness":0,"resources":[{"id":"STEAMER","name":"蒸锅"},{"id":"FRYER","name":"炸锅"},{"id":"WOK","name":"炒锅"},{"id":"PREPARATION","name":"配菜员"}],"orders":[{"id":"ORDER-凉菜拼盘","name":"凉菜拼盘","due":120,"weight":1},{"id":"ORDER-糖醋里脊","name":"糖醋里脊","due":120,"weight":1},{"id":"ORDER-西湖醋鱼","name":"西湖醋鱼","due":120,"weight":1},{"id":"ORDER-宫保鸡丁","name":"宫保鸡丁","due":120,"weight":1},{"id":"ORDER-清蒸河蟹","name":"清蒸河蟹","due":120,"weight":1},{"id":"ORDER-锅巴肉片","name":"锅巴肉片","due":120,"weight":1},{"id":"ORDER-丸子汤","name":"丸子汤","due":120,"weight":1}],"tasks":[{"id":"A-steam","dish":"凉菜拼盘","operation":"蒸腊肉","resource":"STEAMER","start":0,"end":6,"duration":6,"order":"ORDER-凉菜拼盘"},{"id":"A-fry","dish":"凉菜拼盘","operation":"炸排骨","resource":"FRYER","start":0,"end":8,"duration":8,"order":"ORDER-凉菜拼盘"},{"id":"A-peanut","dish":"凉菜拼盘","operation":"煮花生米","resource":"WOK","start":0,"end":10,"duration":10,"order":"ORDER-凉菜拼盘"},{"id":"A-plate","dish":"凉菜拼盘","operation":"凉菜装盘","resource":"PREPARATION","start":40,"end":45,"duration":5,"order":"ORDER-凉菜拼盘"},{"id":"B-prep","dish":"糖醋里脊","operation":"配菜","resource":"PREPARATION","start":0,"end":5,"duration":5,"order":"ORDER-糖醋里脊"},{"id":"B-fry","dish":"糖醋里脊","operation":"炸里脊","resource":"FRYER","start":8,"end":16,"duration":8,"order":"ORDER-糖醋里脊"},{"id":"B-stir","dish":"糖醋里脊","operation":"炒里脊","resource":"WOK","start":18,"end":23,"duration":5,"order":"ORDER-糖醋里脊"},{"id":"C-prep","dish":"西湖醋鱼","operation":"配菜","resource":"PREPARATION","start":28,"end":35,"duration":7,"order":"ORDER-西湖醋鱼"},{"id":"C-fry","dish":"西湖醋鱼","operation":"煎鱼","resource":"FRYER","start":35,"end":40,"duration":5,"order":"ORDER-西湖醋鱼"},{"id":"C-steam","dish":"西湖醋鱼","operation":"蒸鱼","resource":"STEAMER","start":40,"end":50,"duration":10,"order":"ORDER-西湖醋鱼"},{"id":"D-prep","dish":"宫保鸡丁","operation":"配菜","resource":"PREPARATION","start":5,"end":15,"duration":10,"order":"ORDER-宫保鸡丁"},{"id":"D-fry","dish":"宫保鸡丁","operation":"炸鸡丁","resource":"FRYER","start":16,"end":21,"duration":5,"order":"ORDER-宫保鸡丁"},{"id":"D-stir","dish":"宫保鸡丁","operation":"炒鸡丁","resource":"WOK","start":23,"end":35,"duration":12,"order":"ORDER-宫保鸡丁"},{"id":"E-steam","dish":"清蒸河蟹","operation":"蒸螃蟹","resource":"STEAMER","start":6,"end":21,"duration":15,"order":"ORDER-清蒸河蟹"},{"id":"E-prep","dish":"清蒸河蟹","operation":"配菜","resource":"PREPARATION","start":35,"end":40,"duration":5,"order":"ORDER-清蒸河蟹"},{"id":"F-prep","dish":"锅巴肉片","operation":"配菜","resource":"PREPARATION","start":23,"end":28,"duration":5,"order":"ORDER-锅巴肉片"},{"id":"F-steam","dish":"锅巴肉片","operation":"蒸锅巴","resource":"STEAMER","start":28,"end":36,"duration":8,"order":"ORDER-锅巴肉片"},{"id":"F-fry","dish":"锅巴肉片","operation":"炸肉","resource":"FRYER","start":40,"end":45,"duration":5,"order":"ORDER-锅巴肉片"},{"id":"F-stir","dish":"锅巴肉片","operation":"炒菜","resource":"WOK","start":45,"end":53,"duration":8,"order":"ORDER-锅巴肉片"},{"id":"G-prep","dish":"丸子汤","operation":"配菜","resource":"PREPARATION","start":15,"end":23,"duration":8,"order":"ORDER-丸子汤"},{"id":"G-fry","dish":"丸子汤","operation":"炸丸子","resource":"FRYER","start":21,"end":34,"duration":13,"order":"ORDER-丸子汤"},{"id":"G-soup","dish":"丸子汤","operation":"煮丸子","resource":"WOK","start":35,"end":45,"duration":10,"order":"ORDER-丸子汤"}],"dependencies":[{"id":"A-steam-plate","from":"A-steam","to":"A-plate","anchor":"END","minDelay":10,"maxDelay":2147483647},{"id":"A-fry-plate","from":"A-fry","to":"A-plate","anchor":"END","minDelay":5,"maxDelay":2147483647},{"id":"A-peanut-plate","from":"A-peanut","to":"A-plate","anchor":"END","minDelay":15,"maxDelay":2147483647},{"id":"B-prep-fry","from":"B-prep","to":"B-fry","anchor":"END","minDelay":0,"maxDelay":2147483647},{"id":"B-fry-stir","from":"B-fry","to":"B-stir","anchor":"END","minDelay":2,"maxDelay":2},{"id":"C-prep-fry","from":"C-prep","to":"C-fry","anchor":"END","minDelay":0,"maxDelay":2147483647},{"id":"C-fry-steam","from":"C-fry","to":"C-steam","anchor":"END","minDelay":0,"maxDelay":2147483647},{"id":"D-prep-fry","from":"D-prep","to":"D-fry","anchor":"END","minDelay":0,"maxDelay":2147483647},{"id":"D-fry-stir","from":"D-fry","to":"D-stir","anchor":"END","minDelay":0,"maxDelay":2147483647},{"id":"E-steam-prep","from":"E-steam","to":"E-prep","anchor":"END","minDelay":0,"maxDelay":2147483647},{"id":"F-prep-steam","from":"F-prep","to":"F-steam","anchor":"END","minDelay":0,"maxDelay":2147483647},{"id":"F-prep-fry","from":"F-prep","to":"F-fry","anchor":"END","minDelay":0,"maxDelay":2147483647},{"id":"F-steam-fry","from":"F-steam","to":"F-fry","anchor":"END","minDelay":0,"maxDelay":2147483647},{"id":"F-fry-stir","from":"F-fry","to":"F-stir","anchor":"END","minDelay":0,"maxDelay":0},{"id":"G-prep-fry","from":"G-prep","to":"G-fry","anchor":"START","minDelay":2,"maxDelay":2147483647},{"id":"G-fry-soup","from":"G-fry","to":"G-soup","anchor":"END","minDelay":0,"maxDelay":10}],"calendars":[]}
 ]}
+</script>
+<script>
+/* Pure scheduling constraints: checks, legal snapping, and local repair. No DOM access. */
+const GanttConstraints = (function () {
+  "use strict";
+
+  const INF = 2147483647;
+
+  function resourceName(s, id) {
+    const r = s.resources.find(x => x.id === id);
+    return r ? r.name : id;
+  }
+  function windowsOf(s, resourceId) {
+    const calendar = s.calendars.find(c => c.resource === resourceId);
+    return calendar ? calendar.windows : null;
+  }
+  function fitsWindow(windows, start, duration) {
+    return !windows || windows.some(([a, b]) => start >= a && start + duration <= b);
+  }
+  function delayLabel(delay, minDelay, maxDelay) {
+    return delay + " 超出 [" + minDelay + (maxDelay < INF ? "," + maxDelay : ",∞") + "]";
+  }
+
+  function check(s) {
+    const overlap = [], windowErrors = [], depErrors = [], conflicts = new Set();
+    for (const res of s.resources) {
+      const list = s.tasks.filter(t => t.resource === res.id).sort((a, b) => a.start - b.start);
+      for (let i = 1; i < list.length; i++) {
+        if (list[i - 1].end > list[i].start) {
+          overlap.push(list[i - 1].id + " 与 " + list[i].id + " 在 " + res.name + " 重叠");
+          conflicts.add(list[i - 1].id);
+          conflicts.add(list[i].id);
+        }
+      }
+    }
+    for (const t of s.tasks) {
+      const windows = windowsOf(s, t.resource);
+      if (windows && !fitsWindow(windows, t.start, t.duration)) {
+        windowErrors.push(t.id + " [" + t.start + "," + t.end + ") 超出工作窗口");
+        conflicts.add(t.id);
+      }
+    }
+    const byId = new Map(s.tasks.map(t => [t.id, t]));
+    for (const d of s.dependencies) {
+      const from = byId.get(d.from), to = byId.get(d.to);
+      if (!from || !to) continue;
+      const anchor = d.anchor === "START" ? from.start : from.end;
+      const delay = to.start - anchor;
+      if (delay < d.minDelay || (d.maxDelay < INF && delay > d.maxDelay)) {
+        depErrors.push(d.id + " 延迟 " + delayLabel(delay, d.minDelay, d.maxDelay));
+        conflicts.add(from.id);
+        conflicts.add(to.id);
+      }
+    }
+    return { overlap, windowErrors, depErrors, conflicts };
+  }
+
+  function violations(s, task, start, duration) {
+    const reasons = [];
+    const end = start + duration;
+    if (start < 0 || end > s.horizon) {
+      reasons.push("超出时间轴范围");
+    }
+    if (!fitsWindow(windowsOf(s, task.resource), start, duration)) {
+      reasons.push("超出工作窗口");
+    }
+    for (const other of s.tasks) {
+      if (other.id === task.id || other.resource !== task.resource) continue;
+      if (start < other.end && other.start < end) {
+        reasons.push("与 " + other.id + " 在 " + resourceName(s, task.resource) + " 重叠");
+        break;
+      }
+    }
+    const byId = new Map(s.tasks.map(t => [t.id, t]));
+    for (const d of s.dependencies) {
+      if (d.from !== task.id && d.to !== task.id) continue;
+      const from = byId.get(d.from), to = byId.get(d.to);
+      if (!from || !to) continue;
+      const fromStart = d.from === task.id ? start : from.start;
+      const fromEnd = d.from === task.id ? end : from.end;
+      const anchor = d.anchor === "START" ? fromStart : fromEnd;
+      const toStart = d.to === task.id ? start : to.start;
+      const delay = toStart - anchor;
+      if (delay < d.minDelay || (d.maxDelay < INF && delay > d.maxDelay)) {
+        reasons.push("依赖 " + d.id + " 延迟 " + delayLabel(delay, d.minDelay, d.maxDelay));
+      }
+    }
+    return reasons;
+  }
+
+  function snapStart(s, task, desiredStart, duration) {
+    const target = Math.max(0, Math.min(s.horizon - duration, desiredStart));
+    const reasons = violations(s, task, target, duration);
+    if (reasons.length === 0) return { start: target, reasons: [] };
+    for (let offset = 1; offset <= s.horizon; offset++) {
+      for (const candidate of [target - offset, target + offset]) {
+        if (candidate < 0 || candidate + duration > s.horizon) continue;
+        if (violations(s, task, candidate, duration).length === 0) {
+          return { start: candidate, reasons: [] };
+        }
+      }
+    }
+    return { start: null, reasons };
+  }
+
+  function snapDuration(s, task, start, desiredDuration) {
+    const max = s.horizon - start;
+    const target = Math.max(1, Math.min(max, desiredDuration));
+    const reasons = violations(s, task, start, target);
+    if (reasons.length === 0) return { duration: target, reasons: [] };
+    for (let offset = 1; offset <= max; offset++) {
+      for (const candidate of [target - offset, target + offset]) {
+        if (candidate < 1 || candidate > max) continue;
+        if (violations(s, task, start, candidate).length === 0) {
+          return { duration: candidate, reasons: [] };
+        }
+      }
+    }
+    return { duration: null, reasons };
+  }
+
+  function topologicalOrder(s) {
+    const byId = new Map(s.tasks.map(t => [t.id, t]));
+    const indegree = new Map(s.tasks.map(t => [t.id, 0]));
+    const outgoing = new Map(s.tasks.map(t => [t.id, []]));
+    for (const d of s.dependencies) {
+      if (!indegree.has(d.from) || !indegree.has(d.to)) continue;
+      indegree.set(d.to, indegree.get(d.to) + 1);
+      outgoing.get(d.from).push(d.to);
+    }
+    const queue = s.tasks.filter(t => indegree.get(t.id) === 0).sort((a, b) => a.start - b.start);
+    const result = [];
+    while (queue.length) {
+      const task = queue.shift();
+      result.push(task);
+      for (const next of outgoing.get(task.id)) {
+        indegree.set(next, indegree.get(next) - 1);
+        if (indegree.get(next) === 0) {
+          queue.push(byId.get(next));
+          queue.sort((a, b) => a.start - b.start);
+        }
+      }
+    }
+    for (const task of s.tasks) {
+      if (!result.includes(task)) result.push(task);
+    }
+    return result;
+  }
+
+  function rebuild(s, pinned) {
+    const fixed = pinned || new Set();
+    const byId = new Map(s.tasks.map(t => [t.id, t]));
+    const placed = new Map();
+    let changed = 0;
+    for (const task of topologicalOrder(s)) {
+      if (fixed.has(task.id)) {
+        placed.set(task.id, task.start);
+        continue;
+      }
+      let minStart = 0, maxStart = s.horizon - task.duration;
+      for (const d of s.dependencies) {
+        if (d.to !== task.id || !placed.has(d.from)) continue;
+        const pred = byId.get(d.from);
+        const anchor = d.anchor === "START" ? placed.get(d.from) : placed.get(d.from) + pred.duration;
+        minStart = Math.max(minStart, anchor + d.minDelay);
+        if (d.maxDelay < INF) maxStart = Math.min(maxStart, anchor + d.maxDelay);
+      }
+      const busy = s.tasks.filter(t => t.resource === task.resource && placed.has(t.id))
+        .map(t => [placed.get(t.id), placed.get(t.id) + t.duration])
+        .sort((a, b) => a[0] - b[0]);
+      const windows = windowsOf(s, task.resource);
+      const original = task.start;
+      let chosen = null;
+      for (let offset = 0; offset <= s.horizon && chosen === null; offset++) {
+        for (const start of [original - offset, original + offset]) {
+          if (start < minStart || start > maxStart) continue;
+          if (!fitsWindow(windows, start, task.duration)) continue;
+          const end = start + task.duration;
+          if (busy.some(([a, b]) => start < b && a < end)) continue;
+          chosen = start;
+          break;
+        }
+      }
+      if (chosen !== null && chosen !== task.start) {
+        task.start = chosen;
+        task.end = chosen + task.duration;
+        changed++;
+      }
+      placed.set(task.id, task.start);
+    }
+    return changed;
+  }
+
+  function repair(s, pinned) {
+    const fixed = pinned || new Set();
+    const order = topologicalOrder(s);
+    let changed = 0;
+    for (let round = 0; round < s.tasks.length + 2; round++) {
+      let roundChanged = false;
+      for (const task of order) {
+        if (fixed.has(task.id)) continue;
+        if (violations(s, task, task.start, task.duration).length === 0) continue;
+        const snap = snapStart(s, task, task.start, task.duration);
+        if (snap.start !== null && snap.start !== task.start) {
+          task.start = snap.start;
+          task.end = snap.start + task.duration;
+          changed++;
+          roundChanged = true;
+        }
+      }
+      if (!roundChanged) break;
+    }
+    if (check(s).conflicts.size > 0) {
+      changed += rebuild(s, fixed);
+    }
+    return { changed, remaining: check(s).conflicts.size };
+  }
+
+  return { check, violations, snapStart, snapDuration, repair };
+})();
+
 </script>
 <script>
 (function () {
@@ -301,7 +542,8 @@ th { color: var(--muted); font-weight: 600; background: var(--bg); }
       const initialTardiness = computeTardiness(copy.tasks, copy.orders);
       const initialOnTime = countOnTime(copy.tasks, copy.orders);
       return { ...copy, original, initialTardiness, initialOnTime,
-        view: { zoom: 1, group: "resource", orderFilter: "", statusFilter: "all", renderedGroup: "resource" } };
+        view: { zoom: 1, group: "resource", orderFilter: "", statusFilter: "all",
+          renderedGroup: "resource", snap: true, pinnedIds: new Set() } };
     }),
     active: 0,
     selectedId: null,
@@ -343,31 +585,10 @@ th { color: var(--muted); font-weight: 600; background: var(--bg); }
 
   function analyze(s) {
     const tasks = s.tasks;
-    const byId = new Map(tasks.map(t => [t.id, t]));
-    const overlap = [], windowErrors = [], depErrors = [], barErrors = [];
-    const conflicts = new Set();
+    const constraintResult = GanttConstraints.check(s);
+    const barErrors = [];
     const section = sectionOf(s.index);
-
-    for (const res of s.resources) {
-      const list = tasks.filter(t => t.resource === res.id).sort((a, b) => a.start - b.start);
-      for (let i = 1; i < list.length; i++) {
-        if (list[i - 1].end > list[i].start) {
-          overlap.push(list[i - 1].id + " 与 " + list[i].id + " 在 " + res.name + " 重叠");
-          conflicts.add(list[i - 1].id);
-          conflicts.add(list[i].id);
-        }
-      }
-    }
-    const windows = new Map(s.calendars.map(c => [c.resource, c.windows]));
     for (const t of tasks) {
-      const ws = windows.get(t.resource);
-      if (ws) {
-        const fits = ws.some(([a, b]) => t.start >= a && t.end <= b);
-        if (!fits) {
-          windowErrors.push(t.id + " [" + t.start + "," + t.end + ") 超出工作窗口");
-          conflicts.add(t.id);
-        }
-      }
       const el = section && section.querySelector('[data-bar="' + cssEscape(t.id) +
         '"][data-scenario="' + s.index + '"]');
       if (!el) {
@@ -381,21 +602,10 @@ th { color: var(--muted); font-weight: 600; background: var(--bg); }
         barErrors.push(t.id + " 坐标与数据不符");
       }
     }
-    for (const d of s.dependencies) {
-      const from = byId.get(d.from), to = byId.get(d.to);
-      if (!from || !to) continue;
-      const anchor = d.anchor === "START" ? from.start : from.end;
-      const delay = to.start - anchor;
-      if (delay < d.minDelay || (d.maxDelay < 2147483647 && delay > d.maxDelay)) {
-        depErrors.push(d.id + " 延迟 " + delay + " 超出 [" + d.minDelay + "," + d.maxDelay + "]");
-        conflicts.add(from.id);
-        conflicts.add(to.id);
-      }
-    }
     const tardiness = computeTardiness(tasks, s.orders);
     const onTime = countOnTime(tasks, s.orders);
     const makespan = tasks.reduce((m, t) => Math.max(m, t.end), 0);
-    return { overlap, windowErrors, depErrors, barErrors, conflicts, tardiness,
+    return { ...constraintResult, barErrors, tardiness,
       tardinessOk: tardiness === s.totalWeightedTardiness, makespan, onTime,
       orderCount: s.orders.length };
   }
@@ -538,11 +748,13 @@ th { color: var(--muted); font-weight: 600; background: var(--bg); }
       bar.classList.toggle("is-hidden", !visible);
       bar.classList.toggle("conflict", a.conflicts.has(bar.dataset.bar));
       bar.classList.toggle("selected", state.selectedId === bar.dataset.bar);
+      bar.classList.toggle("pinned", s.view.pinnedIds.has(bar.dataset.bar));
     }
     for (const row of section.querySelectorAll(".row:not(.axis-row)")) {
       const visible = Array.from(row.querySelectorAll(".bar")).some(b => !b.classList.contains("is-hidden"));
       row.classList.toggle("is-hidden", !visible);
     }
+    section.querySelector("[data-repair]").disabled = a.conflicts.size === 0;
   }
 
   function setZoom(s, value) {
@@ -649,12 +861,14 @@ th { color: var(--muted); font-weight: 600; background: var(--bg); }
       "<dt>开始 / 结束</dt><dd>" + t.start + " → " + t.end + " 分钟</dd>" +
       "<dt>工期</dt><dd>" + t.duration + " 分钟</dd>" +
       "<dt>校验状态</dt><dd>" + status + "</dd>" +
+      "<dt>固定状态</dt><dd>" + (s.view.pinnedIds.has(t.id) ? '<span class="badge warn">已固定</span>' : "可调整") + "</dd>" +
       "</dl>" +
       '<div class="detail-section"><h4>关联依赖（' + deps.length + "）</h4>" + depHtml + "</div>" +
       '<div class="detail-section"><h4>工作窗口</h4><p class="sub">' + esc(windowText) + "</p></div>";
     document.getElementById("detail-actions").innerHTML =
       '<button class="btn" data-detail-shift="-1">左移 1 分钟</button>' +
       '<button class="btn" data-detail-shift="1">右移 1 分钟</button>' +
+      '<button class="btn" data-detail-pin>' + (s.view.pinnedIds.has(t.id) ? "取消固定" : "固定此任务") + '</button>' +
       '<button class="btn" data-detail-reset>恢复此任务</button>';
   }
   function openDetail(id) {
@@ -683,6 +897,7 @@ th { color: var(--muted); font-weight: 600; background: var(--bg); }
     t.end = orig.end;
     t.duration = orig.duration;
     t.resource = orig.resource;
+    s.view.pinnedIds.delete(t.id);
     refresh(s);
     toast("已恢复 " + t.id + " 的原始时间");
   }
@@ -694,11 +909,72 @@ th { color: var(--muted); font-weight: 600; background: var(--bg); }
     const t = s.tasks.find(x => x.id === state.selectedId);
     if (!t) return;
     const shift = e.target.closest("[data-detail-shift]");
-    if (shift) shiftTask(s, t, Number(shift.dataset.detailShift));
+    if (shift) {
+      const nextStart = Math.max(0, Math.min(s.horizon - t.duration, t.start + Number(shift.dataset.detailShift)));
+      if (s.view.snap) {
+        const reasons = GanttConstraints.violations(s, t, nextStart, t.duration);
+        if (reasons.length) { toast("无法移动：" + reasons.slice(0, 2).join("；")); return; }
+      }
+      shiftTask(s, t, nextStart - t.start);
+      if (s.view.snap) s.view.pinnedIds.add(t.id);
+      refreshDetail(t.id);
+      return;
+    }
+    if (e.target.closest("[data-detail-pin]")) {
+      if (s.view.pinnedIds.has(t.id)) s.view.pinnedIds.delete(t.id);
+      else s.view.pinnedIds.add(t.id);
+      refresh(s);
+      toast(s.view.pinnedIds.has(t.id) ? "已固定 " + t.id : "已取消固定 " + t.id);
+    }
     if (e.target.closest("[data-detail-reset]")) resetTask(s, t);
   });
+  /* 求解器重求解指令 */
+  const resolveDialog = document.getElementById("resolve-dialog");
+  const resolveBackdrop = document.getElementById("resolve-backdrop");
+  let resolveRequestText = "";
+
+  function closeResolve() {
+    resolveDialog.classList.remove("open");
+    resolveBackdrop.classList.remove("open");
+    resolveDialog.setAttribute("aria-hidden", "true");
+  }
+  function openResolveDialog(s) {
+    const lines = ["scenario=" + s.index, "seconds=3"];
+    for (const t of s.tasks) {
+      if (s.view.pinnedIds.has(t.id)) lines.push("pin=" + t.id + ":" + t.start);
+    }
+    resolveRequestText = lines.join("\n") + "\n";
+    document.getElementById("resolve-summary").textContent =
+      "当前方案「" + s.title + "」固定 " + s.view.pinnedIds.size + " 个任务；其余任务由 Timefold 重新优化。";
+    document.getElementById("resolve-command").textContent =
+      './mvnw -pl examples/aps-banquet exec:java -Dexec.args="resolve reschedule-request.txt examples/aps-banquet/output/gantt.html"';
+    resolveDialog.classList.add("open");
+    resolveBackdrop.classList.add("open");
+    resolveDialog.setAttribute("aria-hidden", "false");
+  }
+  resolveBackdrop.addEventListener("click", closeResolve);
+  document.getElementById("resolve-close").addEventListener("click", closeResolve);
+  document.getElementById("resolve-download").addEventListener("click", () => {
+    const blob = new Blob([resolveRequestText], { type: "text/plain;charset=utf-8" });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = "reschedule-request.txt";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    toast("已下载 reschedule-request.txt");
+  });
+  document.getElementById("resolve-copy").addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(document.getElementById("resolve-command").textContent);
+      toast("命令已复制");
+    } catch (ignored) {
+      toast("请手动复制上方命令");
+    }
+  });
   document.addEventListener("keydown", e => {
-    if (e.key === "Escape" && state.selectedId) closeDetail();
+    if (e.key !== "Escape") return;
+    if (resolveDialog.classList.contains("open")) closeResolve();
+    if (state.selectedId) closeDetail();
   });
 
   /* 交互绑定 */
@@ -720,6 +996,19 @@ th { color: var(--muted); font-weight: 600; background: var(--bg); }
       guide.style.left = (d.mode === "move" ? leftPx : leftPx + widthPx) + "px";
     }
 
+    function applyTaskPosition(d) {
+      d.task.end = d.task.start + d.task.duration;
+      d.bar.style.left = pct(d.task.start, d.scenario.horizon) + "%";
+      d.bar.style.width = pct(d.task.duration, d.scenario.horizon) + "%";
+      d.bar.title = d.task.dish + " · " + d.task.operation + " [" + d.task.start + ", " + d.task.end + ")";
+    }
+
+    function revertDrag(d) {
+      d.task.start = d.origStart;
+      d.task.duration = d.origDuration;
+      applyTaskPosition(d);
+    }
+
     gantt.addEventListener("pointerdown", e => {
       const bar = e.target.closest(".bar");
       if (!bar || (e.pointerType === "mouse" && e.button !== 0)) return;
@@ -733,7 +1022,7 @@ th { color: var(--muted); font-weight: 600; background: var(--bg); }
         bar, task: t, scenario: s, pointerId: e.pointerId,
         mode: e.target.closest(".bar-resize") ? "resize" : "move",
         startX: e.clientX, origStart: t.start, origDuration: t.duration,
-        moved: false, gantt
+        moved: false, blockedReason: "", gantt
       };
       pill.textContent = "0 分钟";
       pill.classList.add("show");
@@ -749,18 +1038,48 @@ th { color: var(--muted); font-weight: 600; background: var(--bg); }
       if (Math.abs(e.clientX - d.startX) > 3) d.moved = true;
       const delta = Math.round((e.clientX - d.startX) / ppMin);
       if (d.mode === "move") {
-        d.task.start = Math.max(0, Math.min(d.scenario.horizon - d.origDuration, d.origStart + delta));
         d.task.duration = d.origDuration;
+        const desired = Math.max(0, Math.min(d.scenario.horizon - d.origDuration, d.origStart + delta));
+        if (s.view.snap) {
+          const snap = GanttConstraints.snapStart(d.scenario, d.task, desired, d.origDuration);
+          if (snap.start !== null) {
+            d.task.start = snap.start;
+            d.blockedReason = "";
+          } else {
+            d.task.start = d.origStart;
+            d.blockedReason = snap.reasons.slice(0, 2).join("；");
+          }
+        } else {
+          d.task.start = desired;
+          d.blockedReason = "";
+        }
       } else {
         d.task.start = d.origStart;
-        d.task.duration = Math.max(1, Math.min(d.scenario.horizon - d.origStart, d.origDuration + delta));
+        const desiredDuration = Math.max(1, Math.min(d.scenario.horizon - d.origStart, d.origDuration + delta));
+        if (s.view.snap) {
+          const snap = GanttConstraints.snapDuration(d.scenario, d.task, d.origStart, desiredDuration);
+          if (snap.duration !== null) {
+            d.task.duration = snap.duration;
+            d.blockedReason = "";
+          } else {
+            d.task.duration = d.origDuration;
+            d.blockedReason = snap.reasons.slice(0, 2).join("；");
+          }
+        } else {
+          d.task.duration = desiredDuration;
+          d.blockedReason = "";
+        }
       }
-      d.task.end = d.task.start + d.task.duration;
-      d.bar.style.left = pct(d.task.start, d.scenario.horizon) + "%";
-      d.bar.style.width = pct(d.task.duration, d.scenario.horizon) + "%";
-      d.bar.title = d.task.dish + " · " + d.task.operation + " [" + d.task.start + ", " + d.task.end + ")";
+      applyTaskPosition(d);
       const diff = d.mode === "move" ? d.task.start - d.origStart : d.task.duration - d.origDuration;
-      pill.textContent = (diff >= 0 ? "+" : "") + diff + " 分钟 · " + d.task.start + " → " + d.task.end;
+      if (d.blockedReason) {
+        pill.textContent = "无可行位置 · " + d.blockedReason;
+        guide.classList.remove("show");
+      } else {
+        pill.textContent = (diff >= 0 ? "+" : "") + diff + " 分钟"
+          + (s.view.snap ? " · 合法 " : " · ") + d.task.start + " → " + d.task.end;
+        guide.classList.add("show");
+      }
       positionFeedback(d);
       applyFilters(d.scenario);
       updateKpis(d.scenario, analyze(d.scenario));
@@ -776,18 +1095,23 @@ th { color: var(--muted); font-weight: 600; background: var(--bg); }
       guide.classList.remove("show");
       state.drag = null;
       if (cancelled) {
-        d.task.start = d.origStart;
-        d.task.duration = d.origDuration;
-        d.task.end = d.origStart + d.origDuration;
-        d.bar.style.left = pct(d.origStart, d.scenario.horizon) + "%";
-        d.bar.style.width = pct(d.origDuration, d.scenario.horizon) + "%";
-        d.bar.title = d.task.dish + " · " + d.task.operation + " [" + d.task.start + ", " + d.task.end + ")";
+        revertDrag(d);
         toast("已取消拖拽");
       } else if (!d.moved) {
         openDetail(d.task.id);
+      } else if (d.blockedReason) {
+        revertDrag(d);
+        toast("无法放置：" + d.blockedReason);
       } else {
         const diff = d.mode === "move" ? d.task.start - d.origStart : d.task.duration - d.origDuration;
-        if (diff !== 0) toast("已调整 " + d.task.id + "：" + (diff >= 0 ? "+" : "") + diff + " 分钟（可一键恢复）");
+        if (diff !== 0) {
+          if (s.view.snap) {
+            d.scenario.view.pinnedIds.add(d.task.id);
+            toast("已调整 " + d.task.id + "：" + (diff >= 0 ? "+" : "") + diff + " 分钟并固定（可提交重求解）");
+          } else {
+            toast("已试算 " + d.task.id + "：" + (diff >= 0 ? "+" : "") + diff + " 分钟（可一键修复冲突）");
+          }
+        }
       }
       applyFilters(d.scenario);
       updateKpis(d.scenario, analyze(d.scenario));
@@ -875,6 +1199,10 @@ th { color: var(--muted); font-weight: 600; background: var(--bg); }
       btn.setAttribute("aria-pressed", String(btn.dataset.group === s.view.group)));
     section.querySelector("[data-filter-order]").value = s.view.orderFilter;
     section.querySelector("[data-filter-status]").value = s.view.statusFilter;
+    const snapBtn = section.querySelector("[data-snap-toggle]");
+    snapBtn.setAttribute("aria-pressed", String(s.view.snap));
+    snapBtn.textContent = s.view.snap ? "约束吸附：开" : "约束吸附：关";
+    section.querySelector("[data-repair]").disabled = analyze(s).conflicts.size === 0;
     setZoom(s, s.view.zoom);
   }
 
@@ -890,6 +1218,27 @@ th { color: var(--muted); font-weight: 600; background: var(--bg); }
     section.querySelector("[data-zoom-out]").addEventListener("click", () => setZoom(s, s.view.zoom - 0.25));
     section.querySelector("[data-zoom-in]").addEventListener("click", () => setZoom(s, s.view.zoom + 0.25));
     section.querySelector("[data-zoom-range]").addEventListener("input", e => setZoom(s, Number(e.target.value)));
+    section.querySelector("[data-snap-toggle]").addEventListener("click", () => {
+      s.view.snap = !s.view.snap;
+      syncToolbar(s, section);
+      toast(s.view.snap ? "已开启约束吸附：拖拽自动避开冲突" : "已关闭吸附：可自由试算并一键修复");
+    });
+    section.querySelector("[data-repair]").addEventListener("click", () => {
+      const outcome = GanttConstraints.repair(s, s.view.pinnedIds);
+      for (const t of s.tasks) {
+        const bar = section.querySelector('[data-bar="' + cssEscape(t.id) + '"]');
+        if (bar) {
+          bar.style.left = pct(t.start, s.horizon) + "%";
+          bar.style.width = pct(t.duration, s.horizon) + "%";
+          bar.title = t.dish + " · " + t.operation + " [" + t.start + ", " + t.end + ")";
+        }
+      }
+      refresh(s);
+      toast(outcome.remaining === 0
+        ? "已修复 " + outcome.changed + " 处调整，当前无冲突"
+        : "已修复 " + outcome.changed + " 处调整，仍有 " + outcome.remaining + " 个任务存在冲突");
+    });
+    section.querySelector("[data-resolve]").addEventListener("click", () => openResolveDialog(s));
     section.querySelector("[data-reset]").addEventListener("click", () => {
       for (const t of s.tasks) {
         const orig = s.original.get(t.id);
@@ -899,6 +1248,8 @@ th { color: var(--muted); font-weight: 600; background: var(--bg); }
       s.view.orderFilter = "";
       s.view.statusFilter = "all";
       s.view.zoom = 1;
+      s.view.snap = true;
+      s.view.pinnedIds.clear();
       rebuildLanes(s);
       s.view.renderedGroup = "resource";
       syncToolbar(s, section);

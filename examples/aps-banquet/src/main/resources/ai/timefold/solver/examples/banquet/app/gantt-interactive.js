@@ -18,7 +18,8 @@
       const initialTardiness = computeTardiness(copy.tasks, copy.orders);
       const initialOnTime = countOnTime(copy.tasks, copy.orders);
       return { ...copy, original, initialTardiness, initialOnTime,
-        view: { zoom: 1, group: "resource", orderFilter: "", statusFilter: "all", renderedGroup: "resource" } };
+        view: { zoom: 1, group: "resource", orderFilter: "", statusFilter: "all",
+          renderedGroup: "resource", snap: true, pinnedIds: new Set() } };
     }),
     active: 0,
     selectedId: null,
@@ -60,31 +61,10 @@
 
   function analyze(s) {
     const tasks = s.tasks;
-    const byId = new Map(tasks.map(t => [t.id, t]));
-    const overlap = [], windowErrors = [], depErrors = [], barErrors = [];
-    const conflicts = new Set();
+    const constraintResult = GanttConstraints.check(s);
+    const barErrors = [];
     const section = sectionOf(s.index);
-
-    for (const res of s.resources) {
-      const list = tasks.filter(t => t.resource === res.id).sort((a, b) => a.start - b.start);
-      for (let i = 1; i < list.length; i++) {
-        if (list[i - 1].end > list[i].start) {
-          overlap.push(list[i - 1].id + " 与 " + list[i].id + " 在 " + res.name + " 重叠");
-          conflicts.add(list[i - 1].id);
-          conflicts.add(list[i].id);
-        }
-      }
-    }
-    const windows = new Map(s.calendars.map(c => [c.resource, c.windows]));
     for (const t of tasks) {
-      const ws = windows.get(t.resource);
-      if (ws) {
-        const fits = ws.some(([a, b]) => t.start >= a && t.end <= b);
-        if (!fits) {
-          windowErrors.push(t.id + " [" + t.start + "," + t.end + ") 超出工作窗口");
-          conflicts.add(t.id);
-        }
-      }
       const el = section && section.querySelector('[data-bar="' + cssEscape(t.id) +
         '"][data-scenario="' + s.index + '"]');
       if (!el) {
@@ -98,21 +78,10 @@
         barErrors.push(t.id + " 坐标与数据不符");
       }
     }
-    for (const d of s.dependencies) {
-      const from = byId.get(d.from), to = byId.get(d.to);
-      if (!from || !to) continue;
-      const anchor = d.anchor === "START" ? from.start : from.end;
-      const delay = to.start - anchor;
-      if (delay < d.minDelay || (d.maxDelay < 2147483647 && delay > d.maxDelay)) {
-        depErrors.push(d.id + " 延迟 " + delay + " 超出 [" + d.minDelay + "," + d.maxDelay + "]");
-        conflicts.add(from.id);
-        conflicts.add(to.id);
-      }
-    }
     const tardiness = computeTardiness(tasks, s.orders);
     const onTime = countOnTime(tasks, s.orders);
     const makespan = tasks.reduce((m, t) => Math.max(m, t.end), 0);
-    return { overlap, windowErrors, depErrors, barErrors, conflicts, tardiness,
+    return { ...constraintResult, barErrors, tardiness,
       tardinessOk: tardiness === s.totalWeightedTardiness, makespan, onTime,
       orderCount: s.orders.length };
   }
@@ -255,11 +224,13 @@
       bar.classList.toggle("is-hidden", !visible);
       bar.classList.toggle("conflict", a.conflicts.has(bar.dataset.bar));
       bar.classList.toggle("selected", state.selectedId === bar.dataset.bar);
+      bar.classList.toggle("pinned", s.view.pinnedIds.has(bar.dataset.bar));
     }
     for (const row of section.querySelectorAll(".row:not(.axis-row)")) {
       const visible = Array.from(row.querySelectorAll(".bar")).some(b => !b.classList.contains("is-hidden"));
       row.classList.toggle("is-hidden", !visible);
     }
+    section.querySelector("[data-repair]").disabled = a.conflicts.size === 0;
   }
 
   function setZoom(s, value) {
@@ -366,12 +337,14 @@
       "<dt>开始 / 结束</dt><dd>" + t.start + " → " + t.end + " 分钟</dd>" +
       "<dt>工期</dt><dd>" + t.duration + " 分钟</dd>" +
       "<dt>校验状态</dt><dd>" + status + "</dd>" +
+      "<dt>固定状态</dt><dd>" + (s.view.pinnedIds.has(t.id) ? '<span class="badge warn">已固定</span>' : "可调整") + "</dd>" +
       "</dl>" +
       '<div class="detail-section"><h4>关联依赖（' + deps.length + "）</h4>" + depHtml + "</div>" +
       '<div class="detail-section"><h4>工作窗口</h4><p class="sub">' + esc(windowText) + "</p></div>";
     document.getElementById("detail-actions").innerHTML =
       '<button class="btn" data-detail-shift="-1">左移 1 分钟</button>' +
       '<button class="btn" data-detail-shift="1">右移 1 分钟</button>' +
+      '<button class="btn" data-detail-pin>' + (s.view.pinnedIds.has(t.id) ? "取消固定" : "固定此任务") + '</button>' +
       '<button class="btn" data-detail-reset>恢复此任务</button>';
   }
   function openDetail(id) {
@@ -400,6 +373,7 @@
     t.end = orig.end;
     t.duration = orig.duration;
     t.resource = orig.resource;
+    s.view.pinnedIds.delete(t.id);
     refresh(s);
     toast("已恢复 " + t.id + " 的原始时间");
   }
@@ -411,11 +385,72 @@
     const t = s.tasks.find(x => x.id === state.selectedId);
     if (!t) return;
     const shift = e.target.closest("[data-detail-shift]");
-    if (shift) shiftTask(s, t, Number(shift.dataset.detailShift));
+    if (shift) {
+      const nextStart = Math.max(0, Math.min(s.horizon - t.duration, t.start + Number(shift.dataset.detailShift)));
+      if (s.view.snap) {
+        const reasons = GanttConstraints.violations(s, t, nextStart, t.duration);
+        if (reasons.length) { toast("无法移动：" + reasons.slice(0, 2).join("；")); return; }
+      }
+      shiftTask(s, t, nextStart - t.start);
+      if (s.view.snap) s.view.pinnedIds.add(t.id);
+      refreshDetail(t.id);
+      return;
+    }
+    if (e.target.closest("[data-detail-pin]")) {
+      if (s.view.pinnedIds.has(t.id)) s.view.pinnedIds.delete(t.id);
+      else s.view.pinnedIds.add(t.id);
+      refresh(s);
+      toast(s.view.pinnedIds.has(t.id) ? "已固定 " + t.id : "已取消固定 " + t.id);
+    }
     if (e.target.closest("[data-detail-reset]")) resetTask(s, t);
   });
+  /* 求解器重求解指令 */
+  const resolveDialog = document.getElementById("resolve-dialog");
+  const resolveBackdrop = document.getElementById("resolve-backdrop");
+  let resolveRequestText = "";
+
+  function closeResolve() {
+    resolveDialog.classList.remove("open");
+    resolveBackdrop.classList.remove("open");
+    resolveDialog.setAttribute("aria-hidden", "true");
+  }
+  function openResolveDialog(s) {
+    const lines = ["scenario=" + s.index, "seconds=3"];
+    for (const t of s.tasks) {
+      if (s.view.pinnedIds.has(t.id)) lines.push("pin=" + t.id + ":" + t.start);
+    }
+    resolveRequestText = lines.join("\n") + "\n";
+    document.getElementById("resolve-summary").textContent =
+      "当前方案「" + s.title + "」固定 " + s.view.pinnedIds.size + " 个任务；其余任务由 Timefold 重新优化。";
+    document.getElementById("resolve-command").textContent =
+      './mvnw -pl examples/aps-banquet exec:java -Dexec.args="resolve reschedule-request.txt examples/aps-banquet/output/gantt.html"';
+    resolveDialog.classList.add("open");
+    resolveBackdrop.classList.add("open");
+    resolveDialog.setAttribute("aria-hidden", "false");
+  }
+  resolveBackdrop.addEventListener("click", closeResolve);
+  document.getElementById("resolve-close").addEventListener("click", closeResolve);
+  document.getElementById("resolve-download").addEventListener("click", () => {
+    const blob = new Blob([resolveRequestText], { type: "text/plain;charset=utf-8" });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = "reschedule-request.txt";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    toast("已下载 reschedule-request.txt");
+  });
+  document.getElementById("resolve-copy").addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(document.getElementById("resolve-command").textContent);
+      toast("命令已复制");
+    } catch (ignored) {
+      toast("请手动复制上方命令");
+    }
+  });
   document.addEventListener("keydown", e => {
-    if (e.key === "Escape" && state.selectedId) closeDetail();
+    if (e.key !== "Escape") return;
+    if (resolveDialog.classList.contains("open")) closeResolve();
+    if (state.selectedId) closeDetail();
   });
 
   /* 交互绑定 */
@@ -437,6 +472,19 @@
       guide.style.left = (d.mode === "move" ? leftPx : leftPx + widthPx) + "px";
     }
 
+    function applyTaskPosition(d) {
+      d.task.end = d.task.start + d.task.duration;
+      d.bar.style.left = pct(d.task.start, d.scenario.horizon) + "%";
+      d.bar.style.width = pct(d.task.duration, d.scenario.horizon) + "%";
+      d.bar.title = d.task.dish + " · " + d.task.operation + " [" + d.task.start + ", " + d.task.end + ")";
+    }
+
+    function revertDrag(d) {
+      d.task.start = d.origStart;
+      d.task.duration = d.origDuration;
+      applyTaskPosition(d);
+    }
+
     gantt.addEventListener("pointerdown", e => {
       const bar = e.target.closest(".bar");
       if (!bar || (e.pointerType === "mouse" && e.button !== 0)) return;
@@ -450,7 +498,7 @@
         bar, task: t, scenario: s, pointerId: e.pointerId,
         mode: e.target.closest(".bar-resize") ? "resize" : "move",
         startX: e.clientX, origStart: t.start, origDuration: t.duration,
-        moved: false, gantt
+        moved: false, blockedReason: "", gantt
       };
       pill.textContent = "0 分钟";
       pill.classList.add("show");
@@ -466,18 +514,48 @@
       if (Math.abs(e.clientX - d.startX) > 3) d.moved = true;
       const delta = Math.round((e.clientX - d.startX) / ppMin);
       if (d.mode === "move") {
-        d.task.start = Math.max(0, Math.min(d.scenario.horizon - d.origDuration, d.origStart + delta));
         d.task.duration = d.origDuration;
+        const desired = Math.max(0, Math.min(d.scenario.horizon - d.origDuration, d.origStart + delta));
+        if (s.view.snap) {
+          const snap = GanttConstraints.snapStart(d.scenario, d.task, desired, d.origDuration);
+          if (snap.start !== null) {
+            d.task.start = snap.start;
+            d.blockedReason = "";
+          } else {
+            d.task.start = d.origStart;
+            d.blockedReason = snap.reasons.slice(0, 2).join("；");
+          }
+        } else {
+          d.task.start = desired;
+          d.blockedReason = "";
+        }
       } else {
         d.task.start = d.origStart;
-        d.task.duration = Math.max(1, Math.min(d.scenario.horizon - d.origStart, d.origDuration + delta));
+        const desiredDuration = Math.max(1, Math.min(d.scenario.horizon - d.origStart, d.origDuration + delta));
+        if (s.view.snap) {
+          const snap = GanttConstraints.snapDuration(d.scenario, d.task, d.origStart, desiredDuration);
+          if (snap.duration !== null) {
+            d.task.duration = snap.duration;
+            d.blockedReason = "";
+          } else {
+            d.task.duration = d.origDuration;
+            d.blockedReason = snap.reasons.slice(0, 2).join("；");
+          }
+        } else {
+          d.task.duration = desiredDuration;
+          d.blockedReason = "";
+        }
       }
-      d.task.end = d.task.start + d.task.duration;
-      d.bar.style.left = pct(d.task.start, d.scenario.horizon) + "%";
-      d.bar.style.width = pct(d.task.duration, d.scenario.horizon) + "%";
-      d.bar.title = d.task.dish + " · " + d.task.operation + " [" + d.task.start + ", " + d.task.end + ")";
+      applyTaskPosition(d);
       const diff = d.mode === "move" ? d.task.start - d.origStart : d.task.duration - d.origDuration;
-      pill.textContent = (diff >= 0 ? "+" : "") + diff + " 分钟 · " + d.task.start + " → " + d.task.end;
+      if (d.blockedReason) {
+        pill.textContent = "无可行位置 · " + d.blockedReason;
+        guide.classList.remove("show");
+      } else {
+        pill.textContent = (diff >= 0 ? "+" : "") + diff + " 分钟"
+          + (s.view.snap ? " · 合法 " : " · ") + d.task.start + " → " + d.task.end;
+        guide.classList.add("show");
+      }
       positionFeedback(d);
       applyFilters(d.scenario);
       updateKpis(d.scenario, analyze(d.scenario));
@@ -493,18 +571,23 @@
       guide.classList.remove("show");
       state.drag = null;
       if (cancelled) {
-        d.task.start = d.origStart;
-        d.task.duration = d.origDuration;
-        d.task.end = d.origStart + d.origDuration;
-        d.bar.style.left = pct(d.origStart, d.scenario.horizon) + "%";
-        d.bar.style.width = pct(d.origDuration, d.scenario.horizon) + "%";
-        d.bar.title = d.task.dish + " · " + d.task.operation + " [" + d.task.start + ", " + d.task.end + ")";
+        revertDrag(d);
         toast("已取消拖拽");
       } else if (!d.moved) {
         openDetail(d.task.id);
+      } else if (d.blockedReason) {
+        revertDrag(d);
+        toast("无法放置：" + d.blockedReason);
       } else {
         const diff = d.mode === "move" ? d.task.start - d.origStart : d.task.duration - d.origDuration;
-        if (diff !== 0) toast("已调整 " + d.task.id + "：" + (diff >= 0 ? "+" : "") + diff + " 分钟（可一键恢复）");
+        if (diff !== 0) {
+          if (s.view.snap) {
+            d.scenario.view.pinnedIds.add(d.task.id);
+            toast("已调整 " + d.task.id + "：" + (diff >= 0 ? "+" : "") + diff + " 分钟并固定（可提交重求解）");
+          } else {
+            toast("已试算 " + d.task.id + "：" + (diff >= 0 ? "+" : "") + diff + " 分钟（可一键修复冲突）");
+          }
+        }
       }
       applyFilters(d.scenario);
       updateKpis(d.scenario, analyze(d.scenario));
@@ -592,6 +675,10 @@
       btn.setAttribute("aria-pressed", String(btn.dataset.group === s.view.group)));
     section.querySelector("[data-filter-order]").value = s.view.orderFilter;
     section.querySelector("[data-filter-status]").value = s.view.statusFilter;
+    const snapBtn = section.querySelector("[data-snap-toggle]");
+    snapBtn.setAttribute("aria-pressed", String(s.view.snap));
+    snapBtn.textContent = s.view.snap ? "约束吸附：开" : "约束吸附：关";
+    section.querySelector("[data-repair]").disabled = analyze(s).conflicts.size === 0;
     setZoom(s, s.view.zoom);
   }
 
@@ -607,6 +694,27 @@
     section.querySelector("[data-zoom-out]").addEventListener("click", () => setZoom(s, s.view.zoom - 0.25));
     section.querySelector("[data-zoom-in]").addEventListener("click", () => setZoom(s, s.view.zoom + 0.25));
     section.querySelector("[data-zoom-range]").addEventListener("input", e => setZoom(s, Number(e.target.value)));
+    section.querySelector("[data-snap-toggle]").addEventListener("click", () => {
+      s.view.snap = !s.view.snap;
+      syncToolbar(s, section);
+      toast(s.view.snap ? "已开启约束吸附：拖拽自动避开冲突" : "已关闭吸附：可自由试算并一键修复");
+    });
+    section.querySelector("[data-repair]").addEventListener("click", () => {
+      const outcome = GanttConstraints.repair(s, s.view.pinnedIds);
+      for (const t of s.tasks) {
+        const bar = section.querySelector('[data-bar="' + cssEscape(t.id) + '"]');
+        if (bar) {
+          bar.style.left = pct(t.start, s.horizon) + "%";
+          bar.style.width = pct(t.duration, s.horizon) + "%";
+          bar.title = t.dish + " · " + t.operation + " [" + t.start + ", " + t.end + ")";
+        }
+      }
+      refresh(s);
+      toast(outcome.remaining === 0
+        ? "已修复 " + outcome.changed + " 处调整，当前无冲突"
+        : "已修复 " + outcome.changed + " 处调整，仍有 " + outcome.remaining + " 个任务存在冲突");
+    });
+    section.querySelector("[data-resolve]").addEventListener("click", () => openResolveDialog(s));
     section.querySelector("[data-reset]").addEventListener("click", () => {
       for (const t of s.tasks) {
         const orig = s.original.get(t.id);
@@ -616,6 +724,8 @@
       s.view.orderFilter = "";
       s.view.statusFilter = "all";
       s.view.zoom = 1;
+      s.view.snap = true;
+      s.view.pinnedIds.clear();
       rebuildLanes(s);
       s.view.renderedGroup = "resource";
       syncToolbar(s, section);

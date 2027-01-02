@@ -43,8 +43,9 @@ class GanttReportTest {
         assertThat(html).contains("<!DOCTYPE html>", "测试排程", "data-bar=\"T1\"", "data-bar=\"T2\"",
                 "window-band", "自动校验结果", "schedule-data",
                 "data-toolbar", "data-group=\"order\"", "data-filter-order", "data-filter-status",
-                "data-zoom-range", "data-reset", "data-export", "id=\"detail\"", "id=\"tooltip\"",
-                "pointerdown", "bar-resize");
+                "data-zoom-range", "data-snap-toggle", "data-repair", "data-resolve",
+                "data-reset", "data-export", "id=\"detail\"", "id=\"tooltip\"", "id=\"resolve-dialog\"",
+                "pointerdown", "bar-resize", "GanttConstraints");
         assertThat(json).contains("\"start\":0", "\"end\":8", "\"start\":100", "\"end\":108",
                 "\"windows\":[[0,10],[100,110]]", "\"totalWeightedTardiness\":6");
         assertThat(html).doesNotContain("NaN");

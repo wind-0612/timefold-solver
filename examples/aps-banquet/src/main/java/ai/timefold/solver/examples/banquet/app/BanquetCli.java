@@ -10,7 +10,7 @@ import ai.timefold.solver.examples.banquet.settings.ApplicationSettings;
 /**
  * Unified command-line entry point.
  * <p>
- * Commands: {@code banquet} (default), {@code jobshop}, {@code fjsp}, {@code gantt}, and {@code help}.
+ * Commands: {@code banquet} (default), {@code jobshop}, {@code fjsp}, {@code gantt}, {@code resolve}, and {@code help}.
  */
 public final class BanquetCli {
 
@@ -20,6 +20,7 @@ public final class BanquetCli {
               banquet jobshop [source] [instance] [seconds]  Run a job shop instance file or directory.
               banquet fjsp [root] [instance] [seconds]       Run an FJSP instance.
               banquet gantt [seconds] [output.html]          Export solved plans as an HTML resource Gantt chart.
+              banquet resolve [request.txt] [output.html]    Re-solve with pinned user adjustments.
               banquet help                                   Print this message.
             Defaults come from ApplicationSettings and its system properties.""";
 
@@ -39,6 +40,7 @@ public final class BanquetCli {
             case FjspCommand(var root, var instanceName, var seconds) ->
                 FjspApp.run(root, instanceName, seconds);
             case GanttCommand(var seconds, var output) -> GanttApp.run(seconds, output);
+            case ResolveCommand(var request, var output) -> RescheduleApp.run(request, output);
             case HelpCommand ignored -> System.out.println(USAGE);
         }
     }
@@ -58,9 +60,10 @@ public final class BanquetCli {
             case "jobshop" -> parseJobShop(optionArgs);
             case "fjsp" -> parseFjsp(optionArgs);
             case "gantt" -> parseGantt(optionArgs);
+            case "resolve" -> parseResolve(optionArgs);
             case "help", "-h", "--help" -> new HelpCommand();
             default -> throw new IllegalArgumentException(
-                    "Unknown command (%s). Expected one of banquet, jobshop, fjsp, gantt, help.%n%s"
+                    "Unknown command (%s). Expected one of banquet, jobshop, fjsp, gantt, resolve, help.%n%s"
                             .formatted(args[0], USAGE));
         };
     }
@@ -86,6 +89,12 @@ public final class BanquetCli {
         var seconds = optionalSeconds(args, 0, ApplicationSettings.banquetSeconds());
         var output = optionalPath(args, 1, Path.of("gantt.html"));
         return new GanttCommand(seconds, output);
+    }
+
+    private static ResolveCommand parseResolve(String[] args) {
+        var request = optionalPath(args, 0, Path.of("reschedule-request.txt"));
+        var output = optionalPath(args, 1, Path.of("gantt.html"));
+        return new ResolveCommand(request, output);
     }
 
     private static String optionalValue(String[] args, int index) {
@@ -120,7 +129,8 @@ public final class BanquetCli {
         return seconds;
     }
 
-    sealed interface Command permits BanquetCommand, JobShopCommand, FjspCommand, GanttCommand, HelpCommand {
+    sealed interface Command permits BanquetCommand, JobShopCommand, FjspCommand, GanttCommand, ResolveCommand,
+            HelpCommand {
     }
 
     record BanquetCommand(long seconds) implements Command {
@@ -133,6 +143,9 @@ public final class BanquetCli {
     }
 
     record GanttCommand(long seconds, Path output) implements Command {
+    }
+
+    record ResolveCommand(Path request, Path output) implements Command {
     }
 
     record HelpCommand() implements Command {

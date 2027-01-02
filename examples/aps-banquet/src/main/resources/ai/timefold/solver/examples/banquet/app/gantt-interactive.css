@@ -93,6 +93,9 @@ h2 { font-size: 16px; margin: 0 0 12px; }
   box-shadow: 0 4px 12px rgba(31, 35, 40, .28); outline: 2px solid var(--fg); outline-offset: 1px; }
 .bar.selected { outline: 2px solid var(--fg); outline-offset: 2px; z-index: 7; }
 .bar.conflict { outline: 2px solid var(--fail-fg); outline-offset: 1px; z-index: 7; }
+.bar.pinned::before { content: ""; position: absolute; left: 4px; top: 4px; width: 6px; height: 6px;
+  border-radius: 50%; background: #ffffff; border: 1px solid rgba(0, 0, 0, 0.35); }
+.bar.pinned .bar-text { padding-left: 8px; }
 .bar.is-hidden { opacity: 0; pointer-events: none; transform: scale(.96); }
 .bar-text { pointer-events: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bar-resize { position: absolute; right: 0; top: 0; bottom: 0; width: 12px;
@@ -160,6 +163,17 @@ th { color: var(--muted); font-weight: 600; background: var(--bg); }
 .detail-list li { margin-bottom: 4px; }
 .detail-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 18px;
   border-top: 1px solid var(--border); background: var(--bg); }
+
+/* 重求解指令面板 */
+.resolve-dialog { position: fixed; top: 50%; left: 50%; z-index: 61;
+  width: min(560px, calc(100vw - 32px)); max-height: 80vh; display: flex; flex-direction: column;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(31, 35, 40, .16); transform: translate(-50%, -46%);
+  opacity: 0; pointer-events: none; transition: transform .2s ease, opacity .2s ease; }
+.resolve-dialog.open { transform: translate(-50%, -50%); opacity: 1; pointer-events: auto; }
+.command { margin: 10px 0; padding: 10px 12px; background: var(--bg); border: 1px solid var(--border);
+  border-radius: 6px; font: 12px/1.6 ui-monospace, Consolas, monospace; color: var(--fg);
+  white-space: pre-wrap; word-break: break-all; }
 
 /* 轻量反馈提示 */
 .toast { position: fixed; left: 50%; bottom: 24px; z-index: 70;

@@ -3,8 +3,10 @@ package ai.timefold.solver.examples.banquet.solver;
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import ai.timefold.solver.core.api.solver.Solver;
 import ai.timefold.solver.core.api.solver.SolverFactory;
 import ai.timefold.solver.core.config.localsearch.LocalSearchPhaseConfig;
+import ai.timefold.solver.core.config.phase.PhaseConfig;
 import ai.timefold.solver.core.config.phase.custom.CustomPhaseConfig;
 import ai.timefold.solver.core.config.solver.SolverConfig;
 import ai.timefold.solver.core.config.solver.termination.TerminationConfig;
@@ -34,18 +36,51 @@ public final class BanquetSolver {
      * @return the best solution found within the time limit
      */
     public static BanquetSchedule solve(BanquetSchedule problem, Duration spentLimit, String label) {
+        return solveProblem(problem, buildSolver(spentLimit, label, true), label);
+    }
+
+    /**
+     * @param problem an initialized planning problem with pinned tasks
+     * @param spentLimit the maximum solving time
+     * @return the best solution found within the time limit
+     */
+    public static BanquetSchedule solvePinned(BanquetSchedule problem, Duration spentLimit) {
+        return solvePinned(problem, spentLimit, "");
+    }
+
+    /**
+     * Re-optimizes an initialized solution while keeping pinned tasks fixed.
+     *
+     * @param problem an initialized planning problem with pinned tasks
+     * @param spentLimit the maximum solving time
+     * @param label the improvement listener prefix, or an empty string for no improvement log
+     * @return the best solution found within the time limit
+     */
+    public static BanquetSchedule solvePinned(BanquetSchedule problem, Duration spentLimit, String label) {
+        return solveProblem(problem, buildSolver(spentLimit, label, false), label);
+    }
+
+    private static Solver<BanquetSchedule> buildSolver(Duration spentLimit, String label, boolean withConstruction) {
+        var phases = withConstruction
+                ? new PhaseConfig[] {
+                        new CustomPhaseConfig().withCustomPhaseCommands(new BanquetConstructionCommand(label)),
+                        new LocalSearchPhaseConfig() }
+                : new PhaseConfig[] {
+                        new LocalSearchPhaseConfig() };
         var solverConfig = new SolverConfig()
                 .withSolutionClass(BanquetSchedule.class)
                 .withEntityClasses(CookingTask.class)
                 .withConstraintProviderClass(BanquetConstraintProvider.class)
                 .withRandomSeed(0L)
-                .withPhases(
-                        new CustomPhaseConfig().withCustomPhaseCommands(new BanquetConstructionCommand(label)),
-                        new LocalSearchPhaseConfig())
+                .withPhases(phases)
                 .withTerminationConfig(new TerminationConfig()
                         .withSpentLimit(spentLimit));
-        var solver = SolverFactory.<BanquetSchedule> create(solverConfig)
+        return SolverFactory.<BanquetSchedule> create(solverConfig)
                 .buildSolver();
+    }
+
+    private static BanquetSchedule solveProblem(BanquetSchedule problem, Solver<BanquetSchedule> solver,
+            String label) {
         var prefix = label.isEmpty() ? "" : "[" + label + "] ";
         var improvementCount = new AtomicInteger();
         solver.addEventListener(event -> {
